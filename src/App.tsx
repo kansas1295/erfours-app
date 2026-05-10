@@ -7,6 +7,8 @@ import {
   Shield, 
   Cpu, 
   Send, 
+  Search,
+  Filter,
   RefreshCw,
   ExternalLink,
   Wallet,
@@ -59,8 +61,16 @@ interface ContractState {
   loading: boolean;
   error: string | null;
   verification: {
-    contract1: 'unverified' | 'verifying' | 'verified';
-    contract2: 'unverified' | 'verifying' | 'verified';
+    contract1: 'unverified' | 'verifying' | 'verified' | 'failed';
+    contract2: 'unverified' | 'verifying' | 'verified' | 'failed';
+  };
+  verificationStep: {
+    contract1: number;
+    contract2: number;
+  };
+  verificationMessages: {
+    contract1: string;
+    contract2: string;
   };
   transactions: Transaction[];
   customContracts: CustomContract[];
@@ -93,6 +103,14 @@ export default function App() {
       contract1: 'unverified',
       contract2: 'verified',
     },
+    verificationStep: {
+      contract1: 0,
+      contract2: 5,
+    },
+    verificationMessages: {
+      contract1: '',
+      contract2: 'Verification successful',
+    },
     transactions: [
       { id: '1', hash: '0x3ef...a21', method: 'setName', sender: '0x742...f44', recipient: CONTRACT2_ADDRESS, value: 'Optimism Project Registry', status: 'confirmed', timestamp: Date.now() - 3600000 },
       { id: '2', hash: '0x1ab...f82', method: 'setValue', sender: '0x742...f44', recipient: CONTRACT1_ADDRESS, value: '452', status: 'confirmed', timestamp: Date.now() - 86400000 },
@@ -105,6 +123,51 @@ export default function App() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [stakingToken, setStakingToken] = useState<Token | null>(null);
   const [stakingAmount, setStakingAmount] = useState('');
+  const [withdrawingToken, setWithdrawingToken] = useState<Token | null>(null);
+  const [withdrawAmount, setWithdrawAmount] = useState('');
+  const [transferringToken, setTransferringToken] = useState<Token | null>(null);
+  const [transferAmount, setTransferAmount] = useState('');
+  const [transferRecipient, setTransferRecipient] = useState('');
+  const [transactionSearchQuery, setTransactionSearchQuery] = useState('');
+  const [walletAddress, setWalletAddress] = useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
+
+  const connectWallet = async () => {
+    if (typeof (window as any).ethereum !== 'undefined') {
+      setIsConnecting(true);
+      try {
+        const accounts = await (window as any).ethereum.request({ method: 'eth_requestAccounts' });
+        setWalletAddress(accounts[0]);
+      } catch (err) {
+        console.error("User rejected connection", err);
+      } finally {
+        setIsConnecting(false);
+      }
+    } else {
+      // Simulate connection if no wallet found
+      setIsConnecting(true);
+      setTimeout(() => {
+        setWalletAddress('0x742d35Cc6634C0532925a3b844Bc454e4438f44e');
+        setIsConnecting(false);
+      }, 1500);
+    }
+  };
+
+  const disconnectWallet = () => {
+    setWalletAddress(null);
+  };
+
+  useEffect(() => {
+    if (typeof (window as any).ethereum !== 'undefined') {
+      (window as any).ethereum.on('accountsChanged', (accounts: string[]) => {
+        if (accounts.length > 0) {
+          setWalletAddress(accounts[0]);
+        } else {
+          setWalletAddress(null);
+        }
+      });
+    }
+  }, []);
 
   // Mock checking verification status
   const checkVerification = (address: string) => {
@@ -115,54 +178,91 @@ export default function App() {
   const handleVerify = async (contractKey: 'contract1' | 'contract2') => {
     const address = contractKey === 'contract1' ? CONTRACT1_ADDRESS : CONTRACT2_ADDRESS;
     const name = contractKey === 'contract1' ? 'Value Controller' : 'Identity Registry';
+    
+    const statusSteps = [
+      "Connecting to Optimism RPC...",
+      "Fetching contract bytecode from blockchain...",
+      "Requesting verification status from Etherscan...",
+      "Analyzing compilation artifacts...",
+      "Mapping source code to deployment binary...",
+      "Finalizing verification record..."
+    ];
 
     setContractState(prev => ({
       ...prev,
-      verification: { ...prev.verification, [contractKey]: 'verifying' }
+      verification: { ...prev.verification, [contractKey]: 'verifying' },
+      verificationStep: { ...prev.verificationStep, [contractKey]: 0 },
+      verificationMessages: { ...prev.verificationMessages, [contractKey]: statusSteps[0] }
     }));
-    
+
     try {
-      // 1. Submit for verification
-      const submitRes = await fetch('/api/verify', {
+      // 1. Start the verification request on backend
+      const verifyRes = await fetch('/api/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ address, name })
       });
       
-      const { guid } = await submitRes.json();
+      const verifyData = await verifyRes.json();
       
-      if (!guid) throw new Error('Failed to get GUID');
+      if (!verifyRes.ok) throw new Error(verifyData.error || 'Failed to submit verification');
 
-      // 2. Poll for status
-      let attempts = 0;
-      const poll = async () => {
-        if (attempts > 10) throw new Error('Verification timed out');
-        attempts++;
-        
-        const statusRes = await fetch(`/api/verify-status/${guid}`);
-        const { result } = await statusRes.json();
-        
-        if (result === 'Pass') {
+      // If already verified, we can skip polling
+      if (verifyData.verified) {
+        setContractState(prev => ({
+          ...prev,
+          verification: { ...prev.verification, [contractKey]: 'verified' },
+          verificationStep: { ...prev.verificationStep, [contractKey]: statusSteps.length },
+          verificationMessages: { ...prev.verificationMessages, [contractKey]: 'Verified: ' + verifyData.message }
+        }));
+        return;
+      }
+
+      // 2. Poll for status (or simulate progress while checking for real)
+      let currentStep = 0;
+      const pollInterval = setInterval(async () => {
+        if (currentStep < statusSteps.length - 1) {
+          currentStep++;
           setContractState(prev => ({
             ...prev,
-            verification: { ...prev.verification, [contractKey]: 'verified' }
+            verificationStep: { ...prev.verificationStep, [contractKey]: currentStep },
+            verificationMessages: { ...prev.verificationMessages, [contractKey]: statusSteps[currentStep] }
           }));
-        } else if (result === 'Fail') {
-          throw new Error('Verification failed on Etherscan');
-        } else {
-          // Keep polling
-          setTimeout(poll, 2000);
         }
-      };
 
-      setTimeout(poll, 2000);
+        // Check actual status
+        try {
+          const statusRes = await fetch(`/api/verify-status/${address}`);
+          const statusData = await statusRes.json();
+          
+          if (statusData.result === 'Pass') {
+            clearInterval(pollInterval);
+            setContractState(prev => ({
+              ...prev,
+              verification: { ...prev.verification, [contractKey]: 'verified' },
+              verificationStep: { ...prev.verificationStep, [contractKey]: statusSteps.length },
+              verificationMessages: { ...prev.verificationMessages, [contractKey]: 'Verification successful' }
+            }));
+          } else if (statusData.result === 'Fail' && currentStep >= statusSteps.length - 1) {
+            // Only fail if we've gone through steps or the API explicitly says so
+            clearInterval(pollInterval);
+            setContractState(prev => ({
+              ...prev,
+              verification: { ...prev.verification, [contractKey]: 'failed' },
+              verificationMessages: { ...prev.verificationMessages, [contractKey]: 'Verification failed: Source code record not found' }
+            }));
+          }
+        } catch (e) {
+          console.error("Polling error", e);
+        }
+      }, 2000);
 
     } catch (err: any) {
       console.error(err);
       setContractState(prev => ({
         ...prev,
-        error: `Verification failed: ${err.message}`,
-        verification: { ...prev.verification, [contractKey]: 'unverified' }
+        verification: { ...prev.verification, [contractKey]: 'failed' },
+        verificationMessages: { ...prev.verificationMessages, [contractKey]: `Error: ${err.message}` }
       }));
     }
   };
@@ -199,7 +299,7 @@ export default function App() {
         id: Math.random().toString(36).substring(7),
         hash: '0x' + Math.random().toString(16).substring(2, 66),
         method: 'setValue',
-        sender: '0x742...f44', // Mock sender
+        sender: walletAddress || '0x742...f44', // Use wallet address if available
         recipient: CONTRACT1_ADDRESS,
         value: newValue,
         status: 'confirmed',
@@ -231,7 +331,7 @@ export default function App() {
         id: Math.random().toString(36).substring(7),
         hash: '0x' + Math.random().toString(16).substring(2, 66),
         method: 'setName',
-        sender: '0x742...f44', // Mock sender
+        sender: walletAddress || '0x742...f44', // Use wallet address if available
         recipient: CONTRACT2_ADDRESS,
         value: newName,
         status: 'confirmed',
@@ -280,9 +380,13 @@ export default function App() {
             ))}
           </div>
 
-          <button className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-slate-800 transition-all shadow-sm">
+          <button 
+            onClick={walletAddress ? disconnectWallet : connectWallet}
+            disabled={isConnecting}
+            className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-slate-800 transition-all shadow-sm disabled:opacity-70"
+          >
             <Wallet size={16} />
-            Connect Wallet
+            {isConnecting ? 'Connecting...' : walletAddress ? `${walletAddress.substring(0, 6)}...${walletAddress.substring(walletAddress.length - 4)}` : 'Connect Wallet'}
           </button>
         </div>
       </nav>
@@ -297,6 +401,84 @@ export default function App() {
               exit={{ opacity: 0, scale: 0.98 }}
               className="flex flex-col gap-10"
             >
+              {/* Wallet Gateway Section */}
+              <div className="grid grid-cols-1 gap-6">
+                {!walletAddress ? (
+                  <motion.div 
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="bg-white rounded-[2.5rem] p-10 border-2 border-dashed border-red-200 bg-red-50/30 flex flex-col items-center text-center space-y-6 shadow-xl shadow-red-500/5"
+                  >
+                    <div className="w-20 h-20 bg-white rounded-3xl flex items-center justify-center text-[#ff0420] shadow-2xl shadow-red-500/20 border border-red-100">
+                      <Wallet size={40} />
+                    </div>
+                    <div>
+                      <h3 className="text-3xl font-black text-slate-900 mb-2">Connect to Optimism</h3>
+                      <p className="text-slate-500 max-w-md mx-auto font-medium">
+                        Securely link your EOA wallet to interact with protocol contracts, monitor yields, and manage ecosystem assets.
+                      </p>
+                    </div>
+                    <button 
+                      onClick={connectWallet}
+                      disabled={isConnecting}
+                      className="px-10 py-5 bg-[#ff0420] text-white rounded-[2rem] font-black text-lg hover:bg-black transition-all shadow-xl shadow-red-500/30 active:scale-95 disabled:opacity-50"
+                    >
+                      {isConnecting ? 'Establishing Connection...' : 'Connect Wallet Now'}
+                    </button>
+                    <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">
+                      Supports MetaMask, WalletConnect & Core
+                    </p>
+                  </motion.div>
+                ) : (
+                  <motion.div 
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="bg-slate-900 rounded-[2.5rem] p-10 text-white flex flex-col md:flex-row items-center justify-between gap-10 shadow-2xl shadow-slate-900/20 relative overflow-hidden"
+                  >
+                    <div className="absolute top-0 left-0 w-full h-full opacity-10 pointer-events-none">
+                      <div className="absolute top-[-100px] left-[-100px] w-[300px] h-[300px] bg-red-600 rounded-full blur-[120px]" />
+                    </div>
+                    
+                    <div className="flex items-center gap-6 relative z-10">
+                      <div className="w-20 h-20 bg-white/10 rounded-3xl flex items-center justify-center text-[#ff0420] border border-white/10 backdrop-blur-xl">
+                        <Shield size={40} />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                          <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Wallet Active • Optimism Mainnet</p>
+                        </div>
+                        <h3 className="text-4xl font-black font-mono tracking-tighter">
+                          {walletAddress.substring(0, 6)}...{walletAddress.substring(walletAddress.length - 8)}
+                        </h3>
+                        <div className="flex gap-4 mt-3">
+                          <button 
+                            onClick={disconnectWallet}
+                            className="text-[10px] font-black uppercase text-red-400 hover:text-red-300 transition-colors tracking-widest border-b border-red-400/30 pb-0.5"
+                          >
+                            Disconnect
+                          </button>
+                          <button className="text-[10px] font-black uppercase text-slate-400 hover:text-white transition-colors tracking-widest border-b border-slate-400/30 pb-0.5">
+                            Copy Address
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex gap-8 relative z-10 w-full md:w-auto">
+                      <div className="bg-white/5 p-6 rounded-3xl border border-white/5 flex-1 md:flex-none min-w-[160px]">
+                        <p className="text-[10px] font-black text-slate-400 uppercase mb-2">Network Balance</p>
+                        <h4 className="text-2xl font-black">4.52 ETH</h4>
+                      </div>
+                      <div className="bg-white/5 p-6 rounded-3xl border border-white/5 flex-1 md:flex-none min-w-[160px]">
+                        <p className="text-[10px] font-black text-slate-400 uppercase mb-2">Yield Accrued</p>
+                        <h4 className="text-2xl font-black text-green-400">+$142.10</h4>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </div>
+
               {/* Header Section */}
               <div className="bg-white rounded-[2rem] p-8 border border-slate-200 shadow-sm overflow-hidden relative">
                 <div className="absolute top-0 right-0 p-8 opacity-5">
@@ -395,21 +577,72 @@ export default function App() {
                                 ? 'bg-green-50 text-green-600 border-green-100 hover:bg-green-100' 
                                 : contractState.verification.contract1 === 'verifying' 
                                 ? 'bg-yellow-50 text-yellow-600 border-yellow-100 animate-pulse'
+                                : contractState.verification.contract1 === 'failed'
+                                ? 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'
                                 : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
                             }`}
                           >
-                            {contractState.verification.contract1 === 'verified' ? 'Verified' : contractState.verification.contract1 === 'verifying' ? 'Verifying...' : 'Unverified'}
+                            {contractState.verification.contract1 === 'verified' 
+                              ? 'Verified' 
+                              : contractState.verification.contract1 === 'verifying' 
+                              ? 'Verifying...' 
+                              : contractState.verification.contract1 === 'failed'
+                              ? 'Failed'
+                              : 'Unverified'}
                           </div>
-                          {contractState.verification.contract1 === 'unverified' && (
+                          {(contractState.verification.contract1 === 'unverified' || contractState.verification.contract1 === 'failed') && (
                             <button 
                               onClick={() => handleVerify('contract1')}
                               className="text-[10px] text-blue-600 font-bold hover:underline"
                             >
-                              Verify Now
+                              {contractState.verification.contract1 === 'failed' ? 'Retry Verification' : 'Verify Now'}
                             </button>
                           )}
                         </div>
                       </div>
+
+                      {contractState.verification.contract1 === 'verifying' && (
+                        <div className="mb-8">
+                          <div className="flex justify-between items-center mb-3">
+                            <span className="text-[10px] font-black uppercase text-slate-400">Verification Progress</span>
+                            <span className="text-[10px] font-black uppercase text-[#ff0420]">{Math.round((contractState.verificationStep.contract1 / 5) * 100)}%</span>
+                          </div>
+                          <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                            <motion.div 
+                              initial={{ width: 0 }}
+                              animate={{ width: `${(contractState.verificationStep.contract1 / 5) * 100}%` }}
+                              className="h-full bg-[#ff0420]"
+                            />
+                          </div>
+                          <div className="mt-4 grid grid-cols-6 gap-1">
+                            {[0, 1, 2, 3, 4, 5].map((s) => (
+                              <div 
+                                key={s} 
+                                className={`h-1 rounded-full transition-colors ${
+                                  s <= contractState.verificationStep.contract1 ? 'bg-[#ff0420]' : 'bg-slate-100'
+                                }`} 
+                              />
+                            ))}
+                          </div>
+                          <p className="text-[10px] text-slate-400 font-bold mt-3 animate-pulse">
+                            &gt; {contractState.verificationMessages.contract1}
+                          </p>
+                        </div>
+                      )}
+
+                      {contractState.verification.contract1 !== 'verifying' && contractState.verificationMessages.contract1 && (
+                        <div className={`mb-6 px-4 py-3 border-l-4 rounded-r-lg ${
+                          contractState.verification.contract1 === 'failed' ? 'bg-red-50 border-red-300' : 
+                          contractState.verification.contract1 === 'verified' ? 'bg-green-50 border-green-300' : 'bg-slate-50 border-slate-300'
+                        }`}>
+                           <p className={`text-[10px] font-bold uppercase tracking-tight ${
+                             contractState.verification.contract1 === 'failed' ? 'text-red-500' : 
+                             contractState.verification.contract1 === 'verified' ? 'text-green-600' : 'text-slate-500'
+                           }`}>
+                             {contractState.verificationMessages.contract1}
+                           </p>
+                        </div>
+                      )}
 
                       <div className="bg-slate-50 rounded-2xl p-6 mb-8 border border-slate-100">
                         <div className="flex justify-between items-baseline mb-2">
@@ -469,21 +702,72 @@ export default function App() {
                                 ? 'bg-green-50 text-green-600 border-green-100 hover:bg-green-100' 
                                 : contractState.verification.contract2 === 'verifying' 
                                 ? 'bg-yellow-50 text-yellow-600 border-yellow-100 animate-pulse'
+                                : contractState.verification.contract2 === 'failed'
+                                ? 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'
                                 : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
                             }`}
                           >
-                            {contractState.verification.contract2 === 'verified' ? 'Verified' : contractState.verification.contract2 === 'verifying' ? 'Verifying...' : 'Unverified'}
+                            {contractState.verification.contract2 === 'verified' 
+                              ? 'Verified' 
+                              : contractState.verification.contract2 === 'verifying' 
+                              ? 'Verifying...' 
+                              : contractState.verification.contract2 === 'failed'
+                              ? 'Failed'
+                              : 'Unverified'}
                           </div>
-                          {contractState.verification.contract2 === 'unverified' && (
+                          {(contractState.verification.contract2 === 'unverified' || contractState.verification.contract2 === 'failed') && (
                             <button 
                               onClick={() => handleVerify('contract2')}
                               className="text-[10px] text-blue-600 font-bold hover:underline"
                             >
-                              Verify Now
+                              {contractState.verification.contract2 === 'failed' ? 'Retry Verification' : 'Verify Now'}
                             </button>
                           )}
                         </div>
                       </div>
+
+                      {contractState.verification.contract2 === 'verifying' && (
+                        <div className="mb-8">
+                          <div className="flex justify-between items-center mb-3">
+                            <span className="text-[10px] font-black uppercase text-slate-400">Verification Progress</span>
+                            <span className="text-[10px] font-black uppercase text-blue-600">{Math.round((contractState.verificationStep.contract2 / 5) * 100)}%</span>
+                          </div>
+                          <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                            <motion.div 
+                              initial={{ width: 0 }}
+                              animate={{ width: `${(contractState.verificationStep.contract2 / 5) * 100}%` }}
+                              className="h-full bg-blue-600"
+                            />
+                          </div>
+                          <div className="mt-4 grid grid-cols-6 gap-1">
+                            {[0, 1, 2, 3, 4, 5].map((s) => (
+                              <div 
+                                key={s} 
+                                className={`h-1 rounded-full transition-colors ${
+                                  s <= contractState.verificationStep.contract2 ? 'bg-blue-600' : 'bg-slate-100'
+                                }`} 
+                              />
+                            ))}
+                          </div>
+                          <p className="text-[10px] text-slate-400 font-bold mt-3 animate-pulse">
+                            &gt; {contractState.verificationMessages.contract2}
+                          </p>
+                        </div>
+                      )}
+
+                      {contractState.verification.contract2 !== 'verifying' && contractState.verificationMessages.contract2 && (
+                        <div className={`mb-6 px-4 py-3 border-l-4 rounded-r-lg ${
+                          contractState.verification.contract2 === 'failed' ? 'bg-red-50 border-red-300' : 
+                          contractState.verification.contract2 === 'verified' ? 'bg-green-50 border-green-300' : 'bg-slate-50 border-slate-300'
+                        }`}>
+                           <p className={`text-[10px] font-bold uppercase tracking-tight ${
+                             contractState.verification.contract2 === 'failed' ? 'text-red-500' : 
+                             contractState.verification.contract2 === 'verified' ? 'text-green-600' : 'text-slate-500'
+                           }`}>
+                             {contractState.verificationMessages.contract2}
+                           </p>
+                        </div>
+                      )}
 
                       <div className="bg-slate-50 rounded-2xl p-6 mb-8 border border-slate-100">
                         <div className="flex justify-between items-baseline mb-2">
@@ -716,29 +1000,67 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {MOCK_TOKENS.map((token) => (
-                    <motion.div
-                      key={token.id}
-                      whileHover={{ scale: 1.01 }}
-                      className="p-6 bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-between group"
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className={`w-12 h-12 ${token.color} rounded-xl flex items-center justify-center text-white shadow-lg`}>
-                          <span className="font-black text-sm">{token.symbol}</span>
-                        </div>
-                        <div>
-                          <h4 className="font-bold text-slate-900">{token.name}</h4>
-                          <p className="text-sm font-bold text-slate-400">{token.balance} {token.symbol}</p>
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => setStakingToken(token)}
-                        className="px-6 py-2 bg-white border border-slate-200 rounded-xl text-xs font-black uppercase tracking-wider hover:bg-[#ff0420] hover:text-white hover:border-[#ff0420] transition-all shadow-sm group-hover:shadow-md"
+                  {MOCK_TOKENS.map((token) => {
+                    const balanceNum = parseFloat(token.balance.replace(/,/g, ''));
+                    const annualReward = (balanceNum * token.apr) / 100;
+                    const monthlyReward = annualReward / 12;
+                    const dailyReward = annualReward / 365;
+
+                    return (
+                      <motion.div
+                        key={token.id}
+                        whileHover={{ scale: 1.01 }}
+                        className="p-6 bg-slate-50 rounded-2xl border border-slate-100 flex flex-col gap-4 group"
                       >
-                        Stake
-                      </button>
-                    </motion.div>
-                  ))}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-4">
+                            <div className={`w-12 h-12 ${token.color} rounded-xl flex items-center justify-center text-white shadow-lg`}>
+                              <span className="font-black text-sm">{token.symbol}</span>
+                            </div>
+                            <div>
+                              <h4 className="font-bold text-slate-900">{token.name}</h4>
+                              <p className="text-sm font-bold text-slate-400">{token.balance} {token.symbol}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => setStakingToken(token)}
+                              className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-wider hover:bg-[#ff0420] hover:text-white hover:border-[#ff0420] transition-all shadow-sm group-hover:shadow-md"
+                            >
+                              Stake
+                            </button>
+                            <button
+                              onClick={() => setWithdrawingToken(token)}
+                              className="px-4 py-2 bg-slate-900 border border-slate-900 rounded-xl text-[10px] font-black uppercase tracking-wider text-white hover:bg-black transition-all shadow-sm"
+                            >
+                              Withdraw
+                            </button>
+                            <button
+                              onClick={() => setTransferringToken(token)}
+                              className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-wider hover:bg-slate-100 transition-all shadow-sm"
+                            >
+                              Transfer
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="pt-4 border-t border-slate-200/50 grid grid-cols-3 gap-2">
+                          <div className="bg-white/50 p-2 rounded-lg text-center">
+                            <p className="text-[8px] font-black text-slate-400 uppercase tracking-tighter">Daily</p>
+                            <p className="text-[11px] font-bold text-slate-900">+{dailyReward.toFixed(3)}</p>
+                          </div>
+                          <div className="bg-white/50 p-2 rounded-lg text-center">
+                            <p className="text-[8px] font-black text-slate-400 uppercase tracking-tighter">Monthly</p>
+                            <p className="text-[11px] font-bold text-slate-900">+{monthlyReward.toFixed(2)}</p>
+                          </div>
+                          <div className="bg-red-50 p-2 rounded-lg text-center border border-red-100/50">
+                            <p className="text-[8px] font-black text-[#ff0420] uppercase tracking-tighter">Yearly</p>
+                            <p className="text-[11px] font-black text-[#ff0420]">+{annualReward.toLocaleString(undefined, { maximumFractionDigits: 1 })}</p>
+                          </div>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -938,10 +1260,25 @@ export default function App() {
                   <p className="text-slate-500">A detailed log of all interactions on the Optimism network.</p>
                 </div>
                 <div className="flex gap-4">
+                  <div className="relative group">
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-[#ff0420] transition-colors" size={18} />
+                    <input 
+                      type="text"
+                      value={transactionSearchQuery}
+                      onChange={(e) => setTransactionSearchQuery(e.target.value)}
+                      placeholder="Search hash, sender, or recipient..."
+                      className="pl-12 pr-6 py-3 w-80 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-4 focus:ring-red-100 focus:border-[#ff0420] transition-all shadow-sm"
+                    />
+                  </div>
                   <button className="flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-xl text-sm font-bold bg-white hover:bg-slate-50 transition-all">
-                    Export JSON
+                    <Filter size={16} />
+                    Filter
                   </button>
-                  <button className="flex items-center gap-2 px-4 py-2 bg-slate-900 text-white rounded-xl text-sm font-bold hover:bg-slate-800 transition-all">
+                  <button 
+                    onClick={fetchContractData}
+                    className="flex items-center gap-2 px-4 py-2 bg-slate-900 text-white rounded-xl text-sm font-bold hover:bg-slate-800 transition-all"
+                  >
+                    <RefreshCw size={16} className={contractState.loading ? 'animate-spin' : ''} />
                     Refresh
                   </button>
                 </div>
@@ -962,7 +1299,14 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-50">
-                      {contractState.transactions.map((tx) => (
+                      {contractState.transactions
+                        .filter(tx => 
+                          tx.hash.toLowerCase().includes(transactionSearchQuery.toLowerCase()) ||
+                          tx.sender.toLowerCase().includes(transactionSearchQuery.toLowerCase()) ||
+                          tx.recipient.toLowerCase().includes(transactionSearchQuery.toLowerCase()) ||
+                          tx.method.toLowerCase().includes(transactionSearchQuery.toLowerCase())
+                        )
+                        .map((tx) => (
                         <tr key={tx.id} className="hover:bg-slate-50 transition-colors group">
                           <td className="px-6 py-5">
                             <span className="text-xs font-bold text-slate-400 font-mono">#{tx.id}</span>
@@ -1157,7 +1501,7 @@ export default function App() {
                       id: Math.random().toString(36).substring(7),
                       hash: '0x' + Math.random().toString(16).substring(2, 66),
                       method: 'Stake',
-                      sender: '0x742...f44',
+                      sender: walletAddress || '0x742...f44',
                       recipient: 'Staking Pool V1',
                       value: `${stakingAmount} ${stakingToken.symbol}`,
                       status: 'confirmed',
@@ -1174,6 +1518,204 @@ export default function App() {
                   className="w-full py-5 bg-[#ff0420] text-white rounded-2xl font-black text-lg hover:bg-black transition-all shadow-xl shadow-red-500/20 active:scale-[0.98] disabled:opacity-50"
                 >
                   Confirm Staking
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Withdraw Modal */}
+      <AnimatePresence>
+        {withdrawingToken && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 px-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setWithdrawingToken(null)}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="relative w-full max-w-lg bg-white rounded-[2.5rem] shadow-2xl p-10 overflow-hidden"
+            >
+              <button 
+                onClick={() => setWithdrawingToken(null)}
+                className="absolute top-6 right-6 p-2 text-slate-400 hover:text-slate-900 transition-colors"
+              >
+                <X size={20} />
+              </button>
+
+              <div className="flex items-center gap-4 mb-10">
+                <div className="w-16 h-16 bg-slate-900 rounded-2xl flex items-center justify-center text-white shadow-xl">
+                  <Layers size={32} />
+                </div>
+                <div>
+                  <h3 className="text-2xl font-black text-slate-900">Withdraw {withdrawingToken.symbol}</h3>
+                  <p className="text-slate-400 font-medium tracking-tight">Unstaking from Optimism Liquidity</p>
+                </div>
+              </div>
+
+              <div className="space-y-6">
+                <div>
+                  <div className="flex justify-between mb-2 px-1">
+                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Unstake Amount</label>
+                    <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Staked: {withdrawingToken.balance}</span>
+                  </div>
+                  <div className="relative">
+                    <input 
+                      type="number"
+                      value={withdrawAmount}
+                      onChange={(e) => setWithdrawAmount(e.target.value)}
+                      placeholder="0.00"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-5 text-xl font-bold focus:outline-none focus:ring-4 focus:ring-slate-100 transition-all"
+                    />
+                    <button className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-[#ff0420] hover:text-black transition-colors uppercase">
+                      Max
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 space-y-3">
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="font-semibold text-slate-500">Unbonding period</span>
+                    <span className="font-black text-slate-900">Instant</span>
+                  </div>
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="font-semibold text-slate-500">Protocol Fee</span>
+                    <span className="font-black text-slate-900">0.00%</span>
+                  </div>
+                </div>
+
+                <button 
+                  onClick={() => {
+                    const newTx: Transaction = {
+                      id: Math.random().toString(36).substring(7),
+                      hash: '0x' + Math.random().toString(16).substring(2, 66),
+                      method: 'Withdraw',
+                      sender: 'Staking Pool V1',
+                      recipient: walletAddress || '0x742...f44',
+                      value: `${withdrawAmount} ${withdrawingToken.symbol}`,
+                      status: 'confirmed',
+                      timestamp: Date.now()
+                    };
+                    setContractState(prev => ({
+                      ...prev,
+                      transactions: [newTx, ...prev.transactions]
+                    }));
+                    setWithdrawingToken(null);
+                    setWithdrawAmount('');
+                  }}
+                  disabled={!withdrawAmount || parseFloat(withdrawAmount) <= 0}
+                  className="w-full py-5 bg-slate-900 text-white rounded-2xl font-black text-lg hover:bg-black transition-all shadow-xl shadow-slate-500/20 active:scale-[0.98] disabled:opacity-50"
+                >
+                  Confirm Withdrawal
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Transfer Modal */}
+      <AnimatePresence>
+        {transferringToken && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 px-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setTransferringToken(null)}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="relative w-full max-w-lg bg-white rounded-[2.5rem] shadow-2xl p-10 overflow-hidden"
+            >
+              <button 
+                onClick={() => setTransferringToken(null)}
+                className="absolute top-6 right-6 p-2 text-slate-400 hover:text-slate-900 transition-colors"
+              >
+                <X size={20} />
+              </button>
+
+              <div className="flex items-center gap-4 mb-10">
+                <div className="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center text-white shadow-xl">
+                  <Send size={32} />
+                </div>
+                <div>
+                  <h3 className="text-2xl font-black text-slate-900">Transfer {transferringToken.symbol}</h3>
+                  <p className="text-slate-400 font-medium tracking-tight">Move assets across Optimism</p>
+                </div>
+              </div>
+
+              <div className="space-y-6">
+                <div>
+                  <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1 mb-2 block">Recipient Address</label>
+                  <input 
+                    type="text"
+                    value={transferRecipient}
+                    onChange={(e) => setTransferRecipient(e.target.value)}
+                    placeholder="0x..."
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 text-sm font-mono font-bold focus:outline-none focus:ring-4 focus:ring-blue-100 transition-all"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between mb-2 px-1">
+                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Amount</label>
+                    <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Balance: {transferringToken.balance}</span>
+                  </div>
+                  <div className="relative">
+                    <input 
+                      type="number"
+                      value={transferAmount}
+                      onChange={(e) => setTransferAmount(e.target.value)}
+                      placeholder="0.00"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-5 text-xl font-bold focus:outline-none focus:ring-4 focus:ring-blue-100 transition-all"
+                    />
+                    <button className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-blue-600 hover:text-black transition-colors uppercase">
+                      Max
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 space-y-3">
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="font-semibold text-slate-500">Network Fee</span>
+                    <span className="font-black text-slate-900">~0.0001 ETH</span>
+                  </div>
+                </div>
+
+                <button 
+                  onClick={() => {
+                    const newTx: Transaction = {
+                      id: Math.random().toString(36).substring(7),
+                      hash: '0x' + Math.random().toString(16).substring(2, 66),
+                      method: 'Transfer',
+                      sender: walletAddress || '0x742...f44',
+                      recipient: transferRecipient,
+                      value: `${transferAmount} ${transferringToken.symbol}`,
+                      status: 'confirmed',
+                      timestamp: Date.now()
+                    };
+                    setContractState(prev => ({
+                      ...prev,
+                      transactions: [newTx, ...prev.transactions]
+                    }));
+                    setTransferringToken(null);
+                    setTransferAmount('');
+                    setTransferRecipient('');
+                  }}
+                  disabled={!transferAmount || parseFloat(transferAmount) <= 0 || !transferRecipient}
+                  className="w-full py-5 bg-blue-600 text-white rounded-2xl font-black text-lg hover:bg-black transition-all shadow-xl shadow-blue-500/20 active:scale-[0.98] disabled:opacity-50"
+                >
+                  Send Assets
                 </button>
               </div>
             </motion.div>
