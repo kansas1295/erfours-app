@@ -18,7 +18,11 @@ import {
   Database,
   Coins,
   CircleDollarSign,
-  X
+  X,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
+  XCircle
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -95,8 +99,8 @@ const MOCK_TOKENS: Token[] = [
 export default function App() {
   const [activeTab, setActiveTab] = useState<'overview' | 'contracts' | 'import' | 'history' | 'debug' | 'explorer'>('overview');
   const [contractState, setContractState] = useState<ContractState>({
-    value: '0',
-    name: 'None',
+    value: '452',
+    name: 'Optimism Project Registry',
     loading: false,
     error: null,
     verification: {
@@ -118,8 +122,30 @@ export default function App() {
     customContracts: [],
   });
 
+  const [importState, setImportState] = useState({ name: '', address: '', abi: '' });
   const [newValue, setNewValue] = useState('');
   const [newName, setNewName] = useState('');
+
+  const handleImportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const abi = JSON.parse(importState.abi);
+      const newContract: CustomContract = {
+        id: Math.random().toString(36).substring(7),
+        name: importState.name,
+        address: importState.address,
+        abi
+      };
+      setContractState(prev => ({
+        ...prev,
+        customContracts: [...prev.customContracts, newContract]
+      }));
+      setImportState({ name: '', address: '', abi: '' });
+      setActiveTab('contracts');
+    } catch (err) {
+      alert("Invalid JSON ABI");
+    }
+  };
   const [isProcessing, setIsProcessing] = useState(false);
   const [stakingToken, setStakingToken] = useState<Token | null>(null);
   const [stakingAmount, setStakingAmount] = useState('');
@@ -393,9 +419,9 @@ export default function App() {
 
       <main className="max-w-7xl mx-auto px-6 py-10">
         <AnimatePresence mode="wait">
-          {activeTab === 'overview' || activeTab === 'contracts' ? (
+          {activeTab === 'overview' && (
             <motion.div
-              key="main-view"
+              key="overview-view"
               initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.98 }}
@@ -458,7 +484,12 @@ export default function App() {
                           >
                             Disconnect
                           </button>
-                          <button className="text-[10px] font-black uppercase text-slate-400 hover:text-white transition-colors tracking-widest border-b border-slate-400/30 pb-0.5">
+                          <button 
+                            onClick={() => {
+                              navigator.clipboard.writeText(walletAddress);
+                            }}
+                            className="text-[10px] font-black uppercase text-slate-400 hover:text-white transition-colors tracking-widest border-b border-slate-400/30 pb-0.5"
+                          >
                             Copy Address
                           </button>
                         </div>
@@ -501,8 +532,8 @@ export default function App() {
                 {[
                   { label: 'Network Throughput', value: '14.2 TPS', color: 'blue', icon: Cpu },
                   { label: 'Avg Gas Savings', value: '98%', color: 'green', icon: Activity },
-                  { label: 'Contract1 State', value: contractState.value, color: 'red', icon: Database },
-                  { label: 'Contract2 Label', value: contractState.name, color: 'purple', icon: Shield },
+                  { label: 'Protocol Value', value: contractState.value, color: 'red', icon: Database },
+                  { label: 'Registry ID', value: contractState.name.length > 15 ? contractState.name.substring(0, 12) + '...' : contractState.name, color: 'purple', icon: Shield },
                 ].map((stat, i) => (
                   <motion.div
                     initial={{ opacity: 0, y: 20 }}
@@ -525,10 +556,32 @@ export default function App() {
                   </motion.div>
                 ))}
               </div>
+            </motion.div>
+          )}
 
-              {/* Main Interaction Section */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-                <div className="lg:col-span-2 space-y-8">
+          {activeTab === 'contracts' && (
+            <motion.div
+              key="contracts-view"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              className="flex flex-col gap-10"
+            >
+              <div className="bg-white rounded-[2rem] p-8 border border-slate-200 shadow-sm overflow-hidden relative">
+                <div className="absolute top-0 right-0 p-8 opacity-5">
+                  <Terminal size={160} />
+                </div>
+                <div className="relative z-10">
+                  <h2 className="text-4xl font-extrabold text-slate-900 mb-2">Contract Management</h2>
+                  <p className="text-slate-500 max-w-xl text-lg">
+                    Direct integration with core protocol modules and verification services.
+                  </p>
+                </div>
+              </div>
+
+              {/* Stats Grid for Contracts Tab */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-10">
+                <div className="space-y-8">
                   <div className="flex items-center justify-between">
                     <h3 className="text-2xl font-extrabold text-slate-900 flex items-center gap-2">
                       <Terminal className="text-[#ff0420]" />
@@ -570,18 +623,30 @@ export default function App() {
                           </div>
                         </div>
                         <div className="flex flex-col items-end gap-2">
-                          <div 
+                          <motion.div 
+                            initial={false}
+                            animate={{ scale: contractState.verification.contract1 === 'verifying' ? [1, 1.05, 1] : 1 }}
+                            transition={{ repeat: contractState.verification.contract1 === 'verifying' ? Infinity : 0, duration: 2 }}
                             onClick={() => checkVerification(CONTRACT1_ADDRESS)}
-                            className={`px-3 py-1 text-[10px] font-black uppercase rounded-lg border cursor-pointer transition-all ${
+                            className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-black uppercase rounded-xl border-2 cursor-pointer transition-all ${
                               contractState.verification.contract1 === 'verified' 
-                                ? 'bg-green-50 text-green-600 border-green-100 hover:bg-green-100' 
+                                ? 'bg-green-50 text-green-600 border-green-200 hover:bg-green-500 hover:text-white hover:border-green-500' 
                                 : contractState.verification.contract1 === 'verifying' 
-                                ? 'bg-yellow-50 text-yellow-600 border-yellow-100 animate-pulse'
+                                ? 'bg-amber-50 text-amber-600 border-amber-200'
                                 : contractState.verification.contract1 === 'failed'
-                                ? 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'
-                                : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                                ? 'bg-red-50 text-red-600 border-red-200 hover:bg-red-500 hover:text-white hover:border-red-500'
+                                : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-900 hover:text-white hover:border-slate-900'
                             }`}
                           >
+                            {contractState.verification.contract1 === 'verified' ? (
+                              <CheckCircle2 size={14} className="flex-shrink-0" />
+                            ) : contractState.verification.contract1 === 'verifying' ? (
+                              <RefreshCw size={14} className="animate-spin flex-shrink-0" />
+                            ) : contractState.verification.contract1 === 'failed' ? (
+                              <XCircle size={14} className="flex-shrink-0" />
+                            ) : (
+                              <AlertCircle size={14} className="flex-shrink-0" />
+                            )}
                             {contractState.verification.contract1 === 'verified' 
                               ? 'Verified' 
                               : contractState.verification.contract1 === 'verifying' 
@@ -589,13 +654,13 @@ export default function App() {
                               : contractState.verification.contract1 === 'failed'
                               ? 'Failed'
                               : 'Unverified'}
-                          </div>
+                          </motion.div>
                           {(contractState.verification.contract1 === 'unverified' || contractState.verification.contract1 === 'failed') && (
                             <button 
                               onClick={() => handleVerify('contract1')}
-                              className="text-[10px] text-blue-600 font-bold hover:underline"
+                              className="text-[10px] text-blue-600 font-bold hover:text-blue-700 underline underline-offset-2 decoration-blue-600/30"
                             >
-                              {contractState.verification.contract1 === 'failed' ? 'Retry Verification' : 'Verify Now'}
+                              {contractState.verification.contract1 === 'failed' ? 'RETRY VERIFICATION' : 'INITIATE VERIFICATION'}
                             </button>
                           )}
                         </div>
@@ -644,14 +709,20 @@ export default function App() {
                         </div>
                       )}
 
-                      <div className="bg-slate-50 rounded-2xl p-6 mb-8 border border-slate-100">
-                        <div className="flex justify-between items-baseline mb-2">
-                          <span className="text-xs font-black uppercase tracking-widest text-slate-400">Current State</span>
-                          <span className="text-xs font-bold text-slate-400">uint256</span>
+                      <div className="bg-slate-50 rounded-2xl p-6 mb-8 border border-slate-100 flex items-center justify-between">
+                        <div>
+                          <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Current State</p>
+                          <h5 className="text-4xl font-black text-slate-900">{contractState.loading ? "---" : contractState.value}</h5>
                         </div>
-                        <div className="text-4xl font-black text-slate-900">
-                          {contractState.loading ? "---" : contractState.value}
-                        </div>
+                        <button 
+                          onClick={() => {
+                            navigator.clipboard.writeText(contractState.value);
+                          }}
+                          className="p-3 bg-white rounded-xl border border-slate-100 shadow-sm text-slate-400 hover:text-[#ff0420] transition-colors"
+                          title="Copy current value"
+                        >
+                          <History size={20} />
+                        </button>
                       </div>
 
                       <div className="space-y-4">
@@ -691,22 +762,43 @@ export default function App() {
                           </div>
                           <div>
                             <h4 className="font-bold text-lg">Identity Registry</h4>
-                            <p className="text-xs font-mono text-slate-400">Contract2: {CONTRACT2_ADDRESS.slice(0, 6)}...{CONTRACT2_ADDRESS.slice(-4)}</p>
+                            <div className="flex items-center gap-2">
+                              <p className="text-xs font-mono text-slate-400">Contract2: {CONTRACT2_ADDRESS.slice(0, 6)}...{CONTRACT2_ADDRESS.slice(-4)}</p>
+                              <button 
+                                onClick={() => navigator.clipboard.writeText(CONTRACT2_ADDRESS)}
+                                className="text-slate-400 hover:text-blue-600 transition-colors"
+                                title="Copy Address"
+                              >
+                                <History size={12} />
+                              </button>
+                            </div>
                           </div>
                         </div>
                         <div className="flex flex-col items-end gap-2">
-                           <div 
+                           <motion.div 
+                            initial={false}
+                            animate={{ scale: contractState.verification.contract2 === 'verifying' ? [1, 1.05, 1] : 1 }}
+                            transition={{ repeat: contractState.verification.contract2 === 'verifying' ? Infinity : 0, duration: 2 }}
                             onClick={() => checkVerification(CONTRACT2_ADDRESS)}
-                            className={`px-3 py-1 text-[10px] font-black uppercase rounded-lg border cursor-pointer transition-all ${
+                            className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-black uppercase rounded-xl border-2 cursor-pointer transition-all ${
                               contractState.verification.contract2 === 'verified' 
-                                ? 'bg-green-50 text-green-600 border-green-100 hover:bg-green-100' 
+                                ? 'bg-green-50 text-green-600 border-green-200 hover:bg-green-500 hover:text-white hover:border-green-500' 
                                 : contractState.verification.contract2 === 'verifying' 
-                                ? 'bg-yellow-50 text-yellow-600 border-yellow-100 animate-pulse'
+                                ? 'bg-amber-50 text-amber-600 border-amber-200'
                                 : contractState.verification.contract2 === 'failed'
-                                ? 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'
-                                : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                                ? 'bg-red-50 text-red-600 border-red-200 hover:bg-red-500 hover:text-white hover:border-red-500'
+                                : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-900 hover:text-white hover:border-slate-900'
                             }`}
                           >
+                            {contractState.verification.contract2 === 'verified' ? (
+                              <CheckCircle2 size={14} className="flex-shrink-0" />
+                            ) : contractState.verification.contract2 === 'verifying' ? (
+                              <RefreshCw size={14} className="animate-spin flex-shrink-0" />
+                            ) : contractState.verification.contract2 === 'failed' ? (
+                              <XCircle size={14} className="flex-shrink-0" />
+                            ) : (
+                              <AlertCircle size={14} className="flex-shrink-0" />
+                            )}
                             {contractState.verification.contract2 === 'verified' 
                               ? 'Verified' 
                               : contractState.verification.contract2 === 'verifying' 
@@ -714,13 +806,13 @@ export default function App() {
                               : contractState.verification.contract2 === 'failed'
                               ? 'Failed'
                               : 'Unverified'}
-                          </div>
+                          </motion.div>
                           {(contractState.verification.contract2 === 'unverified' || contractState.verification.contract2 === 'failed') && (
                             <button 
                               onClick={() => handleVerify('contract2')}
-                              className="text-[10px] text-blue-600 font-bold hover:underline"
+                              className="text-[10px] text-blue-600 font-bold hover:text-blue-700 underline underline-offset-2 decoration-blue-600/30 uppercase"
                             >
-                              {contractState.verification.contract2 === 'failed' ? 'Retry Verification' : 'Verify Now'}
+                              {contractState.verification.contract2 === 'failed' ? 'Retry Verification' : 'Initiate Verification'}
                             </button>
                           )}
                         </div>
@@ -738,16 +830,6 @@ export default function App() {
                               animate={{ width: `${(contractState.verificationStep.contract2 / 5) * 100}%` }}
                               className="h-full bg-blue-600"
                             />
-                          </div>
-                          <div className="mt-4 grid grid-cols-6 gap-1">
-                            {[0, 1, 2, 3, 4, 5].map((s) => (
-                              <div 
-                                key={s} 
-                                className={`h-1 rounded-full transition-colors ${
-                                  s <= contractState.verificationStep.contract2 ? 'bg-blue-600' : 'bg-slate-100'
-                                }`} 
-                              />
-                            ))}
                           </div>
                           <p className="text-[10px] text-slate-400 font-bold mt-3 animate-pulse">
                             &gt; {contractState.verificationMessages.contract2}
@@ -769,38 +851,42 @@ export default function App() {
                         </div>
                       )}
 
-                      <div className="bg-slate-50 rounded-2xl p-6 mb-8 border border-slate-100">
-                        <div className="flex justify-between items-baseline mb-2">
-                          <span className="text-xs font-black uppercase tracking-widest text-slate-400">Current State</span>
-                          <span className="text-xs font-bold text-slate-400">string</span>
+                      <div className="bg-slate-50 rounded-2xl p-6 mb-8 border border-slate-100 flex items-center justify-between">
+                        <div>
+                          <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Current Identity</p>
+                          <h5 className="text-xl font-black text-slate-900 overflow-hidden text-ellipsis whitespace-nowrap">{contractState.loading ? "---" : contractState.name}</h5>
                         </div>
-                        <div className="text-2xl font-black text-slate-900 overflow-hidden text-ellipsis whitespace-nowrap">
-                          {contractState.loading ? "---" : contractState.name}
-                        </div>
+                        <button 
+                          onClick={() => {
+                            navigator.clipboard.writeText(contractState.name);
+                          }}
+                          className="p-3 bg-white rounded-xl border border-slate-100 shadow-sm text-slate-400 hover:text-blue-600 transition-colors"
+                          title="Copy current name"
+                        >
+                          <History size={20} />
+                        </button>
                       </div>
 
                       <div className="space-y-4">
-                        <label className="block text-xs font-black uppercase tracking-widest text-slate-500 ml-1">Set New Identity</label>
+                        <label className="block text-xs font-black uppercase tracking-widest text-slate-500 ml-1">Update Registry Name</label>
                         <div className="relative">
                           <input 
                             type="text" 
                             value={newName}
                             onChange={(e) => setNewName(e.target.value)}
-                            placeholder="Enter label string..."
+                            placeholder="Enter new label..."
                             className="w-full bg-slate-100 border border-slate-200 rounded-2xl px-5 py-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-600 transition-all placeholder:text-slate-400"
                           />
                           <button 
-                            disabled={isProcessing || !newName}
+                            disabled={isProcessing || !newName || !walletAddress}
                             onClick={handleUpdateName}
-                            className="absolute right-2 top-2 bottom-2 bg-blue-600 text-white px-6 rounded-xl font-bold flex items-center gap-2 hover:bg-black transition-all disabled:opacity-50 disabled:cursor-not-allowed group shadow-lg shadow-blue-500/20"
+                            className="absolute right-2 top-2 bottom-2 bg-slate-900 text-white px-6 rounded-xl font-bold flex items-center gap-2 hover:bg-black transition-all disabled:opacity-50 disabled:cursor-not-allowed group shadow-lg"
                           >
-                            {isProcessing ? <RefreshCw className="animate-spin" size={18} /> : <ChevronRight size={20} className="group-hover:translate-x-1 transition-transform" />}
-                            <span>Update</span>
+                            {isProcessing ? <RefreshCw className="animate-spin" size={18} /> : <Send size={18} className="group-hover:translate-x-1 transition-transform" />}
+                            <span>Set Name</span>
                           </button>
                         </div>
-                        <p className="text-[10px] text-slate-400 font-medium px-2 italic">
-                          * Maximum 32 characters for gas efficiency.
-                        </p>
+                        {!walletAddress && <p className="text-[10px] text-red-500 font-bold ml-1 uppercase">&gt; Connect wallet to interact</p>}
                       </div>
                     </motion.div>
 
@@ -968,7 +1054,9 @@ export default function App() {
                 </div>
               </div>
             </motion.div>
-          ) : activeTab === 'explorer' ? (
+          )}
+
+          {activeTab === 'explorer' && (
             <motion.div
               key="explorer-view"
               initial={{ opacity: 0, scale: 0.98 }}
@@ -1163,7 +1251,9 @@ export default function App() {
                 </div>
               </div>
             </motion.div>
-          ) : activeTab === 'import' ? (
+          )}
+
+          {activeTab === 'import' && (
             <motion.div
               key="import-view"
               initial={{ opacity: 0, x: 20 }}
@@ -1182,34 +1272,12 @@ export default function App() {
                   </div>
                 </div>
 
-                <form className="space-y-6" onSubmit={(e) => {
-                  e.preventDefault();
-                  const formData = new FormData(e.currentTarget);
-                  const name = formData.get('name') as string;
-                  const address = formData.get('address') as string;
-                  const abiStr = formData.get('abi') as string;
-
-                  try {
-                    const abi = JSON.parse(abiStr);
-                    const newContract: CustomContract = {
-                      id: Math.random().toString(36).substring(7),
-                      name,
-                      address,
-                      abi
-                    };
-                    setContractState(prev => ({
-                      ...prev,
-                      customContracts: [...prev.customContracts, newContract]
-                    }));
-                    setActiveTab('contracts');
-                  } catch (err) {
-                    alert("Invalid JSON ABI");
-                  }
-                }}>
+                <form className="space-y-6" onSubmit={handleImportSubmit}>
                   <div className="space-y-2">
                     <label className="text-xs font-black uppercase tracking-widest text-slate-400">Alias Name</label>
                     <input 
-                      name="name"
+                      value={importState.name}
+                      onChange={(e) => setImportState(prev => ({ ...prev, name: e.target.value }))}
                       required
                       placeholder="e.g. My Custom Token"
                       className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 font-bold focus:outline-none focus:ring-4 focus:ring-red-100 transition-all"
@@ -1219,7 +1287,8 @@ export default function App() {
                   <div className="space-y-2">
                     <label className="text-xs font-black uppercase tracking-widest text-slate-400">Contract Address</label>
                     <input 
-                      name="address"
+                      value={importState.address}
+                      onChange={(e) => setImportState(prev => ({ ...prev, address: e.target.value }))}
                       required
                       placeholder="0x..."
                       className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 font-mono font-bold focus:outline-none focus:ring-4 focus:ring-red-100 transition-all"
@@ -1229,7 +1298,8 @@ export default function App() {
                   <div className="space-y-2">
                     <label className="text-xs font-black uppercase tracking-widest text-slate-400">JSON ABI</label>
                     <textarea 
-                      name="abi"
+                      value={importState.abi}
+                      onChange={(e) => setImportState(prev => ({ ...prev, abi: e.target.value }))}
                       required
                       rows={8}
                       placeholder='[{"inputs":[],"name":"myMethod",...}]'
@@ -1246,7 +1316,9 @@ export default function App() {
                 </form>
               </div>
             </motion.div>
-          ) : activeTab === 'history' ? (
+          )}
+
+          {activeTab === 'history' && (
             <motion.div
               key="history-view"
               initial={{ opacity: 0, x: 20 }}
@@ -1356,18 +1428,133 @@ export default function App() {
                 )}
               </div>
             </motion.div>
-          ) : (
+          )}
+
+          {activeTab === 'debug' && (
+            <motion.div
+              key="debug-view"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              className="space-y-10"
+            >
+              <div className="bg-slate-900 rounded-[2.5rem] p-10 text-white relative overflow-hidden border border-white/10 shadow-2xl">
+                <div className="absolute top-0 right-0 p-12 opacity-5 scale-150 rotate-12">
+                  <Terminal size={160} />
+                </div>
+                <div className="relative z-10">
+                  <div className="flex items-center gap-4 mb-6">
+                    <div className="w-14 h-14 bg-white/10 rounded-2xl flex items-center justify-center text-[#ff0420] border border-white/10">
+                      <Cpu size={28} />
+                    </div>
+                    <div>
+                      <h2 className="text-3xl font-black italic uppercase tracking-tighter">Chain Diagnostics</h2>
+                      <p className="text-slate-400 font-bold text-sm tracking-widest uppercase opacity-70">L2 Network Status & Runtime Environment</p>
+                    </div>
+                  </div>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mt-10">
+                    <div className="bg-white/5 p-6 rounded-3xl border border-white/10">
+                      <p className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] mb-4">Network Connectivity</p>
+                      <div className="flex items-center gap-3">
+                        <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse shadow-[0_0_12px_rgba(34,197,94,0.5)]" />
+                        <span className="text-xl font-black">Mainnet L2</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-2 font-mono">ChainID: 10</p>
+                    </div>
+                    <div className="bg-white/5 p-6 rounded-3xl border border-white/10">
+                      <p className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] mb-4">Current Gas Base</p>
+                      <div className="flex items-center gap-3">
+                        <Activity className="text-blue-400" size={20} />
+                        <span className="text-xl font-black">0.001 Gwei</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-2 font-mono">L1 Data Fee Included</p>
+                    </div>
+                    <div className="bg-white/5 p-6 rounded-3xl border border-white/10">
+                      <p className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] mb-4">Latest Block</p>
+                      <div className="flex items-center gap-3">
+                        <Layers className="text-purple-400" size={20} />
+                        <span className="text-xl font-black">120,452,192</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-2 font-mono">Synced: 100.0%</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+                <div className="bg-white rounded-[2.5rem] p-10 border border-slate-200 shadow-sm flex flex-col h-full">
+                  <div className="flex items-center justify-between mb-8">
+                    <h3 className="text-2xl font-black flex items-center gap-3">
+                      <Terminal size={24} className="text-slate-900" />
+                      Runtime Console
+                    </h3>
+                    <span className="px-3 py-1 bg-slate-900 text-white rounded-lg text-[10px] font-black uppercase tracking-widest">Read Only</span>
+                  </div>
+                  
+                  <div className="flex-1 bg-slate-950 rounded-3xl p-6 font-mono text-[11px] text-green-400/90 overflow-y-auto max-h-[400px] border-4 border-slate-900 shadow-inner">
+                    <div className="space-y-1.5 opacity-80">
+                      <p className="text-slate-500">[{new Date().toISOString()}] System initialized...</p>
+                      <p>&gt; optimism_get_status --verbose</p>
+                      <p className="pl-4">Node Version: optimism-geth/v1.10.26-9f7a8b3d</p>
+                      <p className="pl-4">L1 Sync Status: 0x2af...3c1</p>
+                      <p>&gt; optimism_verify_contracts --all</p>
+                      <p className="pl-4 text-slate-400">Scanning 0xF034...AE6... [PENDING]</p>
+                      <p className="pl-4 text-green-500">Scanning 0x742d...44e... [VERIFIED]</p>
+                      <p>&gt; checking_provider_state</p>
+                      <p className="pl-4">Provider Type: {typeof (window as any).ethereum !== 'undefined' ? 'MetaMask/EIP-1193' : 'Simulation'}</p>
+                      <p className="pl-4">Active Account: {walletAddress || 'None'}</p>
+                      <p className="animate-pulse">&gt; _</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-[2.5rem] p-10 border border-slate-200 shadow-sm">
+                  <h3 className="text-2xl font-black mb-8 flex items-center gap-3">
+                    <Shield size={24} className="text-blue-600" />
+                    Security Baseline
+                  </h3>
+                  
+                  <div className="space-y-6">
+                    {[
+                      { label: 'Fraud Proof Window', value: '7 Days', status: 'Active', icon: Clock },
+                      { label: 'Withdrawal Safety', value: 'Enabled', status: 'Optimal', icon: Shield },
+                      { label: 'Relay Verification', value: 'Sequential', status: 'High', icon: Activity },
+                    ].map((item, i) => (
+                      <div key={i} className="flex items-center justify-between p-6 bg-slate-50 rounded-2xl border border-slate-100 hover:bg-white transition-all group cursor-default">
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-slate-400 group-hover:text-blue-600 transition-colors border border-slate-100 shadow-sm">
+                            <item.icon size={18} />
+                          </div>
+                          <div>
+                            <p className="text-xs font-black uppercase text-slate-400 tracking-widest">{item.label}</p>
+                            <p className="text-lg font-black text-slate-900">{item.value}</p>
+                          </div>
+                        </div>
+                        <div className="px-3 py-1 bg-blue-50 text-blue-700 rounded-full text-[10px] font-black uppercase tracking-tighter border border-blue-100">
+                          {item.status}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {!['overview', 'contracts', 'explorer', 'import', 'history', 'debug'].includes(activeTab) && (
             <motion.div
               key="fallback"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
               className="flex items-center justify-center min-h-[400px] bg-white rounded-[2rem] border-2 border-dashed border-slate-200"
             >
               <div className="text-center">
                 <Terminal size={48} className="mx-auto text-slate-200 mb-4" />
                 <h4 className="text-xl font-bold text-slate-900">Module Under Construction</h4>
                 <p className="text-slate-400">This feature is scheduled for the next release.</p>
-                <button onClick={() => setActiveTab('overview')} className="mt-4 px-6 py-2 bg-[#ff0420] text-white rounded-xl font-bold text-sm">
+                <button onClick={() => setActiveTab('overview')} className="mt-4 px-6 py-2 bg-[#ff0420] text-white rounded-xl font-bold text-sm hover:bg-black transition-colors">
                   Back to Hub
                 </button>
               </div>
@@ -1441,7 +1628,10 @@ export default function App() {
                       placeholder="0.00"
                       className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-5 text-xl font-bold focus:outline-none focus:ring-4 focus:ring-red-100 transition-all"
                     />
-                    <button className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-[#ff0420] hover:text-black transition-colors uppercase">
+                    <button 
+                      onClick={() => setStakingAmount(stakingToken.balance.replace(/,/g, ''))}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-[#ff0420] hover:text-black transition-colors uppercase"
+                    >
                       Max
                     </button>
                   </div>
@@ -1573,7 +1763,10 @@ export default function App() {
                       placeholder="0.00"
                       className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-5 text-xl font-bold focus:outline-none focus:ring-4 focus:ring-slate-100 transition-all"
                     />
-                    <button className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-[#ff0420] hover:text-black transition-colors uppercase">
+                    <button 
+                      onClick={() => setWithdrawAmount(withdrawingToken.balance.replace(/,/g, ''))}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-[#ff0420] hover:text-black transition-colors uppercase"
+                    >
                       Max
                     </button>
                   </div>
@@ -1581,13 +1774,28 @@ export default function App() {
 
                 <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 space-y-3">
                   <div className="flex justify-between items-center text-sm">
-                    <span className="font-semibold text-slate-500">Unbonding period</span>
-                    <span className="font-black text-slate-900">Instant</span>
+                    <span className="font-semibold text-slate-500">Lock-up Period</span>
+                    <span className="font-black text-[#ff0420]">7 Days (L2 Challenge)</span>
                   </div>
                   <div className="flex justify-between items-center text-sm">
-                    <span className="font-semibold text-slate-500">Protocol Fee</span>
-                    <span className="font-black text-slate-900">0.00%</span>
+                    <span className="font-semibold text-slate-500">Withdrawal Fee</span>
+                    <span className="font-black text-slate-900">0.05%</span>
                   </div>
+                  <div className="pt-3 border-t border-slate-200 flex justify-between items-center text-sm">
+                    <span className="font-bold text-slate-900">Effective Amount</span>
+                    <span className="font-black text-slate-900">
+                      {withdrawAmount && !isNaN(parseFloat(withdrawAmount))
+                        ? (parseFloat(withdrawAmount) * 0.9995).toFixed(4)
+                        : "0.0000"
+                      } {withdrawingToken.symbol}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="bg-blue-50 border border-blue-100 p-4 rounded-2xl">
+                  <p className="text-[10px] text-blue-700 font-bold leading-relaxed italic">
+                    Note: Due to Optimism's fraud-proof window, assets will be available in your L1 wallet after the 7-day challenge period concludes.
+                  </p>
                 </div>
 
                 <button 
@@ -1679,7 +1887,10 @@ export default function App() {
                       placeholder="0.00"
                       className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-5 text-xl font-bold focus:outline-none focus:ring-4 focus:ring-blue-100 transition-all"
                     />
-                    <button className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-blue-600 hover:text-black transition-colors uppercase">
+                    <button 
+                      onClick={() => setTransferAmount(transferringToken.balance.replace(/,/g, ''))}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-blue-600 hover:text-black transition-colors uppercase"
+                    >
                       Max
                     </button>
                   </div>
