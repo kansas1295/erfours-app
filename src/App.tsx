@@ -22,7 +22,11 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock,
-  XCircle
+  XCircle,
+  Plus,
+  Key,
+  Copy,
+  Check
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -158,25 +162,106 @@ export default function App() {
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
 
+  // Advanced Web3 Wallet Selector & State Simulation
+  const [showWalletModal, setShowWalletModal] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [customAddressInput, setCustomAddressInput] = useState('');
+  const [generatedKeypair, setGeneratedKeypair] = useState<{ address: string; privateKey: string; mnemonic: string } | null>(null);
+
+  // Dynamic user specific balances on Optimism
+  const [walletBalances, setWalletBalances] = useState<Record<string, Record<string, string>>>({
+    '0x742d35Cc6634C0532925a3b844Bc454e4438f44e': {
+      'OP': '1,250.00',
+      'ETH': '4.52',
+      'USDC': '12,450.00',
+      'SNX': '342.10'
+    },
+    '0xF03441E04F1f602e8Eb3ab80735a79880CA05AE6': {
+      'OP': '210.00',
+      'ETH': '1.20',
+      'USDC': '0.00',
+      'SNX': '15.50'
+    }
+  });
+
+  const getTokensForAddress = (address: string | null) => {
+    const addr = address || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
+    const balances = walletBalances[addr] || {
+      'OP': '100.00',
+      'ETH': '2.50',
+      'USDC': '500.00',
+      'SNX': '50.00'
+    };
+    return [
+      { id: '1', symbol: 'OP', name: 'Optimism', balance: balances['OP'], color: 'bg-[#ff0420]', apr: 12.5 },
+      { id: '2', symbol: 'ETH', name: 'Ethereum', balance: balances['ETH'], color: 'bg-blue-500', apr: 4.2 },
+      { id: '3', symbol: 'USDC', name: 'USD Coin', balance: balances['USDC'], color: 'bg-green-500', apr: 6.8 },
+      { id: '4', symbol: 'SNX', name: 'Synthetix', balance: balances['SNX'], color: 'bg-purple-500', apr: 18.2 },
+    ];
+  };
+
+  const tokens = getTokensForAddress(walletAddress);
+  const ethBalance = tokens.find(t => t.symbol === 'ETH')?.balance || '4.52';
+
   const connectWallet = async () => {
+    setShowWalletModal(true);
+  };
+
+  const connectWalletDirect = async () => {
     if (typeof (window as any).ethereum !== 'undefined') {
       setIsConnecting(true);
       try {
         const accounts = await (window as any).ethereum.request({ method: 'eth_requestAccounts' });
         setWalletAddress(accounts[0]);
+        setShowWalletModal(false);
       } catch (err) {
         console.error("User rejected connection", err);
       } finally {
         setIsConnecting(false);
       }
     } else {
-      // Simulate connection if no wallet found
-      setIsConnecting(true);
-      setTimeout(() => {
-        setWalletAddress('0x742d35Cc6634C0532925a3b844Bc454e4438f44e');
-        setIsConnecting(false);
-      }, 1500);
+      alert("No Ethereum browser extension detected. Please select a Sandbox simulated account instead!");
     }
+  };
+
+  const handleConnectSimulated = (address: string) => {
+    setIsConnecting(true);
+    setTimeout(() => {
+      setWalletAddress(address);
+      setIsConnecting(false);
+      setShowWalletModal(false);
+    }, 1000);
+  };
+
+  const generateMockKeypair = () => {
+    setIsGenerating(true);
+    const mnemonics = [
+      "fringe optimal active optimism layered transaction rollup gas priority security challenge batch",
+      "shield beacon decentralize cannon superchain layer zero bridge sequencers fraud proof l2",
+      "vintage digital abstract retro design architecture layout elegant crisp slate charcoal",
+      "merkle root state branch hash consensus genesis blocks validity proofs system engineering",
+      "orbit flight nebula gravity fuel capsule lunar cosmos satellite thruster telemetry speed",
+      "pixel matrix render frame canvas buffer shader vector raster vertex viewport texture element"
+    ];
+    const chosenMnemonic = mnemonics[Math.floor(Math.random() * mnemonics.length)];
+    let addr = "0x";
+    const hexChars = "0123456789abcdef";
+    for (let i = 0; i < 40; i++) {
+      addr += hexChars[Math.floor(Math.random() * 16)];
+    }
+    let pkey = "0x";
+    for (let i = 0; i < 64; i++) {
+      pkey += hexChars[Math.floor(Math.random() * 16)];
+    }
+    setTimeout(() => {
+      setGeneratedKeypair({
+        address: addr,
+        privateKey: pkey,
+        mnemonic: chosenMnemonic
+      });
+      setCustomAddressInput(addr);
+      setIsGenerating(false);
+    }, 1000);
   };
 
   const disconnectWallet = () => {
@@ -499,7 +584,7 @@ export default function App() {
                     <div className="flex gap-8 relative z-10 w-full md:w-auto">
                       <div className="bg-white/5 p-6 rounded-3xl border border-white/5 flex-1 md:flex-none min-w-[160px]">
                         <p className="text-[10px] font-black text-slate-400 uppercase mb-2">Network Balance</p>
-                        <h4 className="text-2xl font-black">4.52 ETH</h4>
+                        <h4 className="text-2xl font-black">{ethBalance} ETH</h4>
                       </div>
                       <div className="bg-white/5 p-6 rounded-3xl border border-white/5 flex-1 md:flex-none min-w-[160px]">
                         <p className="text-[10px] font-black text-slate-400 uppercase mb-2">Yield Accrued</p>
@@ -1088,7 +1173,7 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {MOCK_TOKENS.map((token) => {
+                  {tokens.map((token) => {
                     const balanceNum = parseFloat(token.balance.replace(/,/g, ''));
                     const annualReward = (balanceNum * token.apr) / 100;
                     const monthlyReward = annualReward / 12;
@@ -1175,7 +1260,7 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-50">
-                      {MOCK_TOKENS.map((token) => {
+                      {tokens.map((token) => {
                         const balanceNum = parseFloat(token.balance.replace(/,/g, ''));
                         const annualReward = (balanceNum * token.apr) / 100;
                         const dailyReward = annualReward / 365;
@@ -1697,6 +1782,23 @@ export default function App() {
                       status: 'confirmed',
                       timestamp: Date.now()
                     };
+                    const userAddr = walletAddress || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
+                    const activeBalances = walletBalances[userAddr] || {
+                      'OP': '100.00', 'ETH': '2.50', 'USDC': '500.00', 'SNX': '50.00'
+                    };
+                    const currentBalanceHex = activeBalances[stakingToken.symbol] || '0';
+                    const curVal = parseFloat(currentBalanceHex.replace(/,/g, ''));
+                    const stakeVal = parseFloat(stakingAmount);
+                    const newVal = Math.max(0, curVal - stakeVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    
+                    setWalletBalances(prev => ({
+                      ...prev,
+                      [userAddr]: {
+                        ...activeBalances,
+                        [stakingToken.symbol]: newVal
+                      }
+                    }));
+
                     setContractState(prev => ({
                       ...prev,
                       transactions: [newTx, ...prev.transactions]
@@ -1810,6 +1912,23 @@ export default function App() {
                       status: 'confirmed',
                       timestamp: Date.now()
                     };
+                    const userAddr = walletAddress || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
+                    const activeBalances = walletBalances[userAddr] || {
+                      'OP': '100.00', 'ETH': '2.50', 'USDC': '500.00', 'SNX': '50.00'
+                    };
+                    const currentBalanceHex = activeBalances[withdrawingToken.symbol] || '0';
+                    const curVal = parseFloat(currentBalanceHex.replace(/,/g, ''));
+                    const withdrawVal = parseFloat(withdrawAmount);
+                    const newVal = (curVal + withdrawVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    
+                    setWalletBalances(prev => ({
+                      ...prev,
+                      [userAddr]: {
+                        ...activeBalances,
+                        [withdrawingToken.symbol]: newVal
+                      }
+                    }));
+
                     setContractState(prev => ({
                       ...prev,
                       transactions: [newTx, ...prev.transactions]
@@ -1915,6 +2034,23 @@ export default function App() {
                       status: 'confirmed',
                       timestamp: Date.now()
                     };
+                    const userAddr = walletAddress || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
+                    const activeBalances = walletBalances[userAddr] || {
+                      'OP': '100.00', 'ETH': '2.50', 'USDC': '500.00', 'SNX': '50.00'
+                    };
+                    const currentBalanceHex = activeBalances[transferringToken.symbol] || '0';
+                    const curVal = parseFloat(currentBalanceHex.replace(/,/g, ''));
+                    const transVal = parseFloat(transferAmount);
+                    const newVal = Math.max(0, curVal - transVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    
+                    setWalletBalances(prev => ({
+                      ...prev,
+                      [userAddr]: {
+                        ...activeBalances,
+                        [transferringToken.symbol]: newVal
+                      }
+                    }));
+
                     setContractState(prev => ({
                       ...prev,
                       transactions: [newTx, ...prev.transactions]
@@ -1928,6 +2064,189 @@ export default function App() {
                 >
                   Send Assets
                 </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Wallet Selector Modal */}
+      <AnimatePresence>
+        {showWalletModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 px-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowWalletModal(false)}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="relative w-full max-w-xl bg-white rounded-[2.5rem] shadow-2xl p-10 overflow-hidden border border-slate-100"
+            >
+              <button 
+                onClick={() => setShowWalletModal(false)}
+                className="absolute top-8 right-8 p-2 text-slate-400 hover:text-slate-900 transition-colors"
+              >
+                <X size={20} />
+              </button>
+
+              <div className="flex items-center gap-4 mb-8">
+                <div className="w-16 h-16 bg-[#ff0420] rounded-2xl flex items-center justify-center text-white shadow-xl shadow-red-500/20">
+                  <Wallet size={32} />
+                </div>
+                <div>
+                  <h3 className="text-2xl font-black text-slate-900">Connect a Wallet</h3>
+                  <p className="text-slate-400 font-medium tracking-tight text-sm">Select your gateway to the Optimism Superchain</p>
+                </div>
+              </div>
+
+              <div className="space-y-8 max-h-[500px] overflow-y-auto pr-2">
+                {/* 1. Browser Extension Option */}
+                <div>
+                  <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1 mb-3">Detected Web3 Provider</h4>
+                  <button 
+                    onClick={connectWalletDirect}
+                    className="w-full p-5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-3xl flex items-center justify-between text-left transition-all hover:border-[#ff0420]/30 group"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center border border-slate-200 group-hover:border-[#ff0420]/30 transition-all">
+                        <Coins className="text-[#ff0420]" size={24} />
+                      </div>
+                      <div>
+                        <p className="font-extrabold text-slate-900">Injected Browser Wallet</p>
+                        <p className="text-xs text-slate-400 font-medium">MetaMask, OKX, Coinbase, Rabby</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2.5 h-2.5 rounded-full ${typeof (window as any).ethereum !== 'undefined' ? 'bg-green-500 animate-pulse' : 'bg-slate-300'}`} />
+                      <span className="text-[10px] uppercase font-black text-slate-400 tracking-wider">
+                        {typeof (window as any).ethereum !== 'undefined' ? 'Detected' : 'Offline'}
+                      </span>
+                    </div>
+                  </button>
+                </div>
+
+                {/* 2. Sandbox Emulator Options */}
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between pl-1">
+                    <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Simulated Dev Sandbox</h4>
+                    <span className="px-2.5 py-0.5 bg-yellow-50 text-yellow-700 rounded-full text-[9px] font-black uppercase tracking-widest border border-yellow-100">
+                      Iframe Safe
+                    </span>
+                  </div>
+
+                  {/* Persona selectors */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <button 
+                      onClick={() => handleConnectSimulated('0x742d35Cc6634C0532925a3b844Bc454e4438f44e')}
+                      className="p-5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-3xl text-left transition-all hover:border-red-400 flex flex-col justify-between h-[120px]"
+                    >
+                      <div>
+                        <div className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center text-[#ff0420] text-sm font-bold mb-2">🐋</div>
+                        <span className="font-bold text-slate-900 block text-sm">Alpha Whale</span>
+                      </div>
+                      <span className="text-xs font-mono text-slate-500">0x742d...4e</span>
+                    </button>
+
+                    <button 
+                      onClick={() => handleConnectSimulated('0xF03441E04F1f602e8Eb3ab80735a79880CA05AE6')}
+                      className="p-5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-3xl text-left transition-all hover:border-blue-400 flex flex-col justify-between h-[120px]"
+                    >
+                      <div>
+                        <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center text-blue-600 text-sm font-bold mb-2">⚙️</div>
+                        <span className="font-bold text-slate-900 block text-sm">Optimism Dev</span>
+                      </div>
+                      <span className="text-xs font-mono text-slate-500">0xF034...66</span>
+                    </button>
+                  </div>
+
+                  {/* Seed generator option */}
+                  <div className="p-6 bg-slate-50/50 border border-slate-200 rounded-3xl space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-slate-600 uppercase tracking-wide">Generate Test Account</span>
+                      <button 
+                        onClick={generateMockKeypair}
+                        disabled={isGenerating}
+                        className="text-xs font-black text-[#ff0420] hover:text-black transition-colors uppercase tracking-widest flex items-center gap-1.5"
+                      >
+                        <RefreshCw size={12} className={isGenerating ? 'animate-spin' : ''} />
+                        {isGenerating ? 'Generating...' : 'Regenerate'}
+                      </button>
+                    </div>
+
+                    {generatedKeypair ? (
+                      <div className="space-y-4">
+                        <div className="bg-white border border-slate-200/60 p-4 rounded-2xl text-xs font-mono space-y-3 shadow-inner">
+                          <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
+                            <div>
+                              <p className="text-[10px] font-black text-slate-400 uppercase mb-0.5 tracking-wider">Mnemonic Seed</p>
+                              <p className="text-slate-600 leading-relaxed font-semibold">{generatedKeypair.mnemonic}</p>
+                            </div>
+                            <button 
+                              onClick={() => {
+                                navigator.clipboard.writeText(generatedKeypair.mnemonic);
+                              }}
+                              className="p-2 bg-slate-50 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-colors"
+                            >
+                              <Copy size={14} />
+                            </button>
+                          </div>
+                          <div>
+                            <p className="text-[10px] font-black text-slate-400 uppercase mb-0.5 tracking-wider">Private Key</p>
+                            <p className="text-slate-500 truncate max-w-[280px] font-bold">{generatedKeypair.privateKey}</p>
+                          </div>
+                        </div>
+
+                        <button 
+                          onClick={() => handleConnectSimulated(generatedKeypair.address)}
+                          className="w-full py-3 bg-[#ff0420] text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-black transition-all flex items-center justify-center gap-2 shadow-lg shadow-red-500/10"
+                        >
+                          <Plus size={14} />
+                          Use Generated Account ({generatedKeypair.address.substring(0, 6)}...{generatedKeypair.address.substring(36)})
+                        </button>
+                      </div>
+                    ) : (
+                      <button 
+                        onClick={generateMockKeypair}
+                        disabled={isGenerating}
+                        className="w-full py-4 border border-dashed border-slate-300 hover:border-[#ff0420] rounded-2xl text-xs font-black text-slate-500 hover:text-[#ff0420] uppercase tracking-widest transition-colors flex items-center justify-center gap-2"
+                      >
+                        <Key size={14} />
+                        Instantiate Ephemeral Account
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Custom manual 0x address entry */}
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1 block">Custom Address Simulator</label>
+                    <div className="flex gap-2">
+                      <input 
+                        type="text"
+                        value={customAddressInput}
+                        onChange={(e) => setCustomAddressInput(e.target.value)}
+                        placeholder="0x..."
+                        className="flex-1 bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-red-100 transition-all"
+                      />
+                      <button 
+                        onClick={() => {
+                          if (customAddressInput.startsWith('0x') && customAddressInput.length === 42) {
+                            handleConnectSimulated(customAddressInput);
+                          } else {
+                            alert('Please enter a valid Ethereum address starting with 0x (42 characters length).');
+                          }
+                        }}
+                        className="px-5 bg-slate-900 hover:bg-black text-white text-xs font-black uppercase tracking-widest rounded-2xl transition-all"
+                      >
+                        Link
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </motion.div>
           </div>
