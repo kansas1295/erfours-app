@@ -3,8 +3,10 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import axios from 'axios';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+// Compatible with both CommonJS (production build) and ES Modules (development tsx)
+const currentDirname = typeof __dirname !== 'undefined'
+  ? __dirname
+  : dirname(fileURLToPath(import.meta.url));
 
 async function startServer() {
   const app = express();
@@ -108,7 +110,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = join(__dirname, 'dist');
+    const distPath = join(currentDirname, 'dist');
     app.use(express.static(distPath));
     app.get('*all', (req, res) => {
       res.sendFile(join(distPath, 'index.html'));

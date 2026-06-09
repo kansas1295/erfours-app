@@ -1,5 +1,6 @@
 {
   "name": "Optimism Dashboard",
   "description": "A comprehensive interaction layer for the Optimism ecosystem. Features include protocol metrics, contract verification simulations, real-time transaction history, and an asset explorer with staking capabilities.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
