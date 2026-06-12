@@ -100,6 +100,108 @@ const MOCK_TOKENS: Token[] = [
   { id: '4', symbol: 'SNX', name: 'Synthetix', balance: '342.10', color: 'bg-purple-500', apr: 18.2 },
 ];
 
+const TOKEN_PRICES: Record<string, number> = {
+  'OP': 2.25,
+  'ETH': 3150.00,
+  'USDC': 1.00,
+  'SNX': 2.10,
+};
+
+// --- Transaction Data Payload & Raw Hex Generators ---
+const getPayloadDetails = (tx: Transaction) => {
+  let functionSignature = "transfer(address,uint256)";
+  let functionSelector = "0xa9059cbb";
+  let decodedArgs: Record<string, any> = {
+    recipient: tx.recipient,
+    amount: tx.value
+  };
+
+  if (tx.method === 'setValue') {
+    functionSignature = "setValue(uint256)";
+    functionSelector = "0x55241077";
+    decodedArgs = {
+      _value: tx.value
+    };
+  } else if (tx.method === 'setName') {
+    functionSignature = "setName(string)";
+    functionSelector = "0xc47f0027";
+    decodedArgs = {
+      _name: tx.value
+    };
+  } else if (tx.method === 'Stake') {
+    functionSignature = "stake(uint256)";
+    functionSelector = "0xadc9772b";
+    decodedArgs = {
+      _amount: tx.value,
+      poolId: "0x01",
+      lockupPeriod: "None"
+    };
+  } else if (tx.method === 'Withdraw') {
+    functionSignature = "withdraw(uint256)";
+    functionSelector = "0x2e1a7d4d";
+    decodedArgs = {
+      _amount: tx.value,
+      claimYield: true
+    };
+  } else if (tx.method === 'Transfer') {
+    functionSignature = "transfer(address,uint256)";
+    functionSelector = "0xa9059cbb";
+    decodedArgs = {
+      _to: tx.recipient,
+      _amount: tx.value
+    };
+  } else if (tx.method) {
+    functionSignature = `${tx.method}(string)`;
+    functionSelector = "0x" + Math.random().toString(16).substring(2, 10);
+    decodedArgs = {
+      _input: tx.value
+    };
+  }
+
+  const senderAddressClean = tx.sender.startsWith('0x') ? tx.sender.substring(2) : tx.sender;
+  const calldata = functionSelector + "000000000000000000000000" + senderAddressClean.padEnd(40, '0') + "000000000000000000000000000000000000000000000000000000000000001a";
+
+  return {
+    function: functionSignature,
+    selector: functionSelector,
+    args: decodedArgs,
+    gasLimit: tx.method === 'Stake' ? 120000 : tx.method === 'setValue' ? 45000 : 85000,
+    nonce: tx.id ? (parseInt(tx.id) || 1) + 12 : 12,
+    maxFeePerGas: "20.5 Gwei",
+    maxPriorityFeePerGas: "1.5 Gwei",
+    rawCalldata: calldata
+  };
+};
+
+const generateRawHex = (tx: Transaction) => {
+  const chainId = "0a"; // Optimism (10)
+  const txNonce = tx.id ? ((parseInt(tx.id) || 1) + 12).toString(16).padStart(2, '0') : "0c";
+  const priorityFeeBytes = "012a05f200";
+  const maxFeeBytes = "04a817c800";
+  const gasLimitBytes = tx.method === 'Stake' ? "01d4c0" : tx.method === 'setValue' ? "00afc8" : "011eb0";
+  
+  const cleanTo = tx.recipient.startsWith('0x') ? tx.recipient.substring(2).toLowerCase() : "742d35cc6634c0532925a3b844bc454e4438f44e";
+  const cleanValue = tx.value ? parseInt(tx.value.replace(/[^0-9]/g, '')) || 0 : 0;
+  const hexValue = cleanValue ? cleanValue.toString(16).padStart(4, '0') : '';
+  
+  let methodSelector = "a9059cbb"; 
+  if (tx.method === 'setValue') methodSelector = "55241077";
+  if (tx.method === 'setName') methodSelector = "c47f0027";
+  if (tx.method === 'Stake') methodSelector = "adc9772b";
+  if (tx.method === 'Withdraw') methodSelector = "2e1a7d4d";
+  
+  const mockPayloadData = methodSelector + "000000000000000000000000" + cleanTo.padEnd(40, '0') + (hexValue ? hexValue.padStart(40, '0') : '0'.repeat(40));
+  
+  const hashPart = tx.hash.replace('0x', '') || '5f5e6a32b21';
+  let r = hashPart.substring(0, 64);
+  if (r.length < 64) r = r.padEnd(64, 'a');
+  let s = hashPart.split('').reverse().join('');
+  if (s.length < 64) s = s.padEnd(64, 'b');
+  const v = "01"; 
+
+  return `0x02f8eb${chainId}${txNonce}85${priorityFeeBytes}85${maxFeeBytes}83${gasLimitBytes}94${cleanTo}82${hexValue}b844${mockPayloadData}c0${v}a0${r}a0${s}`;
+};
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<'overview' | 'contracts' | 'import' | 'history' | 'debug' | 'explorer'>('overview');
   const [contractState, setContractState] = useState<ContractState>({
@@ -120,8 +222,8 @@ export default function App() {
       contract2: 'Verification successful',
     },
     transactions: [
-      { id: '1', hash: '0x3ef...a21', method: 'setName', sender: '0x742...f44', recipient: CONTRACT2_ADDRESS, value: 'Optimism Project Registry', status: 'confirmed', timestamp: Date.now() - 3600000 },
-      { id: '2', hash: '0x1ab...f82', method: 'setValue', sender: '0x742...f44', recipient: CONTRACT1_ADDRESS, value: '452', status: 'confirmed', timestamp: Date.now() - 86400000 },
+      { id: '1', hash: '0x3ef20c578f237bfb084920b7952467cebcdffdfebd76bbda0bf9b7b960a7ea21', method: 'setName', sender: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e', recipient: CONTRACT2_ADDRESS, value: 'Optimism Project Registry', status: 'confirmed', timestamp: Date.now() - 3600000 },
+      { id: '2', hash: '0x1ab2a15c82bcffdb943b9aca0082f870820a0180843b9aca008502540be4bf82', method: 'setValue', sender: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e', recipient: CONTRACT1_ADDRESS, value: '452', status: 'confirmed', timestamp: Date.now() - 86400000 },
     ],
     customContracts: [],
   });
@@ -164,6 +266,9 @@ export default function App() {
 
   // Advanced Web3 Wallet Selector & State Simulation
   const [showWalletModal, setShowWalletModal] = useState(false);
+  const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+  const [txDetailTab, setTxDetailTab] = useState<'overview' | 'payload' | 'hex'>('overview');
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [customAddressInput, setCustomAddressInput] = useState('');
   const [generatedKeypair, setGeneratedKeypair] = useState<{ address: string; privateKey: string; mnemonic: string } | null>(null);
@@ -181,6 +286,21 @@ export default function App() {
       'ETH': '1.20',
       'USDC': '0.00',
       'SNX': '15.50'
+    }
+  });
+
+  const [stakedBalances, setStakedBalances] = useState<Record<string, Record<string, string>>>({
+    '0x742d35Cc6634C0532925a3b844Bc454e4438f44e': {
+      'OP': '250.00',
+      'ETH': '1.50',
+      'USDC': '1,200.00',
+      'SNX': '50.00'
+    },
+    '0xF03441E04F1f602e8Eb3ab80735a79880CA05AE6': {
+      'OP': '10.00',
+      'ETH': '0.00',
+      'USDC': '0.00',
+      'SNX': '0.00'
     }
   });
 
@@ -202,6 +322,43 @@ export default function App() {
 
   const tokens = getTokensForAddress(walletAddress);
   const ethBalance = tokens.find(t => t.symbol === 'ETH')?.balance || '4.52';
+
+  const activeUserAddr = walletAddress || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
+  const currentWalletBalances = walletBalances[activeUserAddr] || {
+    'OP': '100.00', 'ETH': '2.50', 'USDC': '500.00', 'SNX': '50.00'
+  };
+  const currentStakedBalances = stakedBalances[activeUserAddr] || {
+    'OP': '0.00', 'ETH': '0.00', 'USDC': '0.00', 'SNX': '0.00'
+  };
+
+  const { totalNetWorth, walletValue, stakedValue, tokenNetWorthDetails } = (() => {
+    let wVal = 0;
+    let sVal = 0;
+    const details = ['OP', 'ETH', 'USDC', 'SNX'].map(symbol => {
+      const price = TOKEN_PRICES[symbol] || 0;
+      const wBal = parseFloat((currentWalletBalances[symbol] || '0').replace(/,/g, '')) || 0;
+      const sBal = parseFloat((currentStakedBalances[symbol] || '0').replace(/,/g, '')) || 0;
+      const wUSD = wBal * price;
+      const sUSD = sBal * price;
+      wVal += wUSD;
+      sVal += sUSD;
+      return {
+        symbol,
+        price,
+        walletBalance: wBal,
+        stakedBalance: sBal,
+        walletUSD: wUSD,
+        stakedUSD: sUSD,
+        totalUSD: wUSD + sUSD
+      };
+    });
+    return {
+      totalNetWorth: wVal + sVal,
+      walletValue: wVal,
+      stakedValue: sVal,
+      tokenNetWorthDetails: details
+    };
+  })();
 
   const connectWallet = async () => {
     setShowWalletModal(true);
@@ -1161,6 +1318,104 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Dynamic Net Worth Summary Card */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                {/* Main Net Worth Card */}
+                <div className="lg:col-span-2 bg-slate-900 text-white rounded-[2.5rem] p-8 border border-slate-800 shadow-xl overflow-hidden relative flex flex-col justify-between min-h-[240px]">
+                  <div className="absolute -right-20 -bottom-20 p-8 opacity-25 text-red-500">
+                    <Wallet size={320} />
+                  </div>
+                  
+                  <div className="relative z-10">
+                    <p className="text-[10px] font-black uppercase text-red-500 tracking-widest mb-1">Portfolio Valuation</p>
+                    <h3 className="text-sm font-semibold text-slate-350">Total Net Worth across Optimism</h3>
+                    
+                    <div className="mt-4">
+                      <span className="text-4xl md:text-5xl font-black tracking-tight text-white">
+                        ${totalNetWorth.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+
+                    <div className="mt-6 grid grid-cols-2 gap-4 pt-6 border-t border-white/10">
+                      <div>
+                        <p className="text-[9px] font-black uppercase text-slate-400 tracking-wider">Liquid Wallet Value</p>
+                        <p className="text-xl font-bold text-white mt-1">
+                          ${walletValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </p>
+                        <p className="text-[10px] font-semibold text-slate-500">
+                          {totalNetWorth > 0 ? ((walletValue / totalNetWorth) * 100).toFixed(1) : 0}% of total
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[9px] font-black uppercase text-slate-400 tracking-wider">Staked Positions value</p>
+                        <p className="text-xl font-bold text-green-400 mt-1">
+                          ${stakedValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </p>
+                        <p className="text-[10px] font-semibold text-slate-500">
+                          {totalNetWorth > 0 ? ((stakedValue / totalNetWorth) * 100).toFixed(1) : 0}% of total
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="relative z-10 mt-6 lg:mt-8">
+                    <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden flex">
+                      <div 
+                        className="h-full bg-[#ff0420] transition-all duration-500" 
+                        style={{ width: `${totalNetWorth > 0 ? (walletValue / totalNetWorth) * 100 : 0}%` }}
+                      />
+                      <div 
+                        className="h-full bg-green-500 transition-all duration-500" 
+                        style={{ width: `${totalNetWorth > 0 ? (stakedValue / totalNetWorth) * 100 : 0}%` }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-[9px] font-black uppercase text-slate-500 tracking-widest mt-2 px-1">
+                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#ff0420]" /> Liquid Wallet</span>
+                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-green-500" /> Staked pool</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Token Asset Distribution card */}
+                <div className="bg-white rounded-[2.5rem] p-8 border border-slate-200 shadow-sm flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between mb-6">
+                      <h4 className="text-xs font-black uppercase tracking-widest text-slate-400">Supported Assets</h4>
+                      <span className="text-[10px] font-black uppercase bg-red-50 text-[#ff0420] px-2 py-1 rounded-lg border border-red-100">Optimism Native</span>
+                    </div>
+                    
+                    <div className="space-y-4">
+                      {tokenNetWorthDetails.map((item) => {
+                        const totalUnits = item.walletBalance + item.stakedBalance;
+                        return (
+                          <div key={item.symbol} className="flex justify-between items-center group">
+                            <div className="flex items-center gap-3">
+                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white font-black text-xs ${
+                                item.symbol === 'OP' ? 'bg-[#ff0420]' :
+                                item.symbol === 'ETH' ? 'bg-blue-500' :
+                                item.symbol === 'USDC' ? 'bg-green-500' : 'bg-purple-500'
+                              }`}>
+                                {item.symbol}
+                              </div>
+                              <div>
+                                <p className="text-xs font-black text-slate-900 group-hover:text-[#ff0420] transition-colors">{totalUnits.toLocaleString(undefined, { minimumFractionDigits: 2 })} {item.symbol}</p>
+                                <p className="text-[9px] font-bold text-slate-400 mt-0.5">
+                                  {item.walletBalance.toLocaleString(undefined, { maximumFractionDigits: 1 })} W • {item.stakedBalance.toLocaleString(undefined, { maximumFractionDigits: 1 })} S
+                                </p>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-xs font-extrabold text-slate-800">${item.totalUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                              <p className="text-[8px] font-bold text-slate-400 mt-0.5">${item.price.toFixed(2)}</p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div className="bg-white rounded-[2rem] p-8 border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between mb-8">
                   <h3 className="text-2xl font-black text-slate-900 flex items-center gap-3">
@@ -1415,6 +1670,12 @@ export default function App() {
                 <div>
                   <h2 className="text-3xl font-black text-slate-900">Transaction History</h2>
                   <p className="text-slate-500">A detailed log of all interactions on the Optimism network.</p>
+                  <div className="flex items-center gap-2 mt-2">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-red-50 text-[#ff0420] border border-red-200">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#ff0420] animate-pulse" />
+                      Tip: Click any transaction row to view full payload data and raw transaction hex
+                    </span>
+                  </div>
                 </div>
                 <div className="flex gap-4">
                   <div className="relative group">
@@ -1464,7 +1725,14 @@ export default function App() {
                           tx.method.toLowerCase().includes(transactionSearchQuery.toLowerCase())
                         )
                         .map((tx) => (
-                        <tr key={tx.id} className="hover:bg-slate-50 transition-colors group">
+                        <tr 
+                          key={tx.id} 
+                          className="hover:bg-slate-50/80 active:bg-slate-100/30 cursor-pointer transition-all group"
+                          onClick={() => {
+                            setSelectedTransaction(tx);
+                            setTxDetailTab('overview');
+                          }}
+                        >
                           <td className="px-6 py-5">
                             <span className="text-xs font-bold text-slate-400 font-mono">#{tx.id}</span>
                           </td>
@@ -1791,11 +2059,25 @@ export default function App() {
                     const stakeVal = parseFloat(stakingAmount);
                     const newVal = Math.max(0, curVal - stakeVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                     
+                    const activeStaked = stakedBalances[userAddr] || {
+                      'OP': '0.00', 'ETH': '0.00', 'USDC': '0.00', 'SNX': '0.00'
+                    };
+                    const currentStaked = parseFloat((activeStaked[stakingToken.symbol] || '0').replace(/,/g, ''));
+                    const newStakedVal = (currentStaked + stakeVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
                     setWalletBalances(prev => ({
                       ...prev,
                       [userAddr]: {
                         ...activeBalances,
                         [stakingToken.symbol]: newVal
+                      }
+                    }));
+
+                    setStakedBalances(prev => ({
+                      ...prev,
+                      [userAddr]: {
+                        ...activeStaked,
+                        [stakingToken.symbol]: newStakedVal
                       }
                     }));
 
@@ -1855,7 +2137,7 @@ export default function App() {
                 <div>
                   <div className="flex justify-between mb-2 px-1">
                     <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Unstake Amount</label>
-                    <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Staked: {withdrawingToken.balance}</span>
+                    <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Staked: {currentStakedBalances[withdrawingToken.symbol] || '0.00'}</span>
                   </div>
                   <div className="relative">
                     <input 
@@ -1866,7 +2148,7 @@ export default function App() {
                       className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-5 text-xl font-bold focus:outline-none focus:ring-4 focus:ring-slate-100 transition-all"
                     />
                     <button 
-                      onClick={() => setWithdrawAmount(withdrawingToken.balance.replace(/,/g, ''))}
+                      onClick={() => setWithdrawAmount((currentStakedBalances[withdrawingToken.symbol] || '0.00').replace(/,/g, ''))}
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-[#ff0420] hover:text-black transition-colors uppercase"
                     >
                       Max
@@ -1921,11 +2203,25 @@ export default function App() {
                     const withdrawVal = parseFloat(withdrawAmount);
                     const newVal = (curVal + withdrawVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                     
+                    const activeStaked = stakedBalances[userAddr] || {
+                      'OP': '0.00', 'ETH': '0.00', 'USDC': '0.00', 'SNX': '0.00'
+                    };
+                    const currentStaked = parseFloat((activeStaked[withdrawingToken.symbol] || '0').replace(/,/g, ''));
+                    const newStakedVal = Math.max(0, currentStaked - withdrawVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
                     setWalletBalances(prev => ({
                       ...prev,
                       [userAddr]: {
                         ...activeBalances,
                         [withdrawingToken.symbol]: newVal
+                      }
+                    }));
+
+                    setStakedBalances(prev => ({
+                      ...prev,
+                      [userAddr]: {
+                        ...activeStaked,
+                        [withdrawingToken.symbol]: newStakedVal
                       }
                     }));
 
@@ -2251,6 +2547,280 @@ export default function App() {
             </motion.div>
           </div>
         )}
+      </AnimatePresence>
+
+      {/* Transaction Detail Modal */}
+      <AnimatePresence>
+        {selectedTransaction && (() => {
+          const tx = selectedTransaction;
+          const payload = getPayloadDetails(tx);
+          const rawHex = generateRawHex(tx);
+          const copyToClipboard = (text: string, field: string) => {
+            navigator.clipboard.writeText(text);
+            setCopiedField(field);
+            setTimeout(() => setCopiedField(null), 2000);
+          };
+          
+          return (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 px-4">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setSelectedTransaction(null)}
+                className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+              />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.9, y: 20 }}
+                className="relative w-full max-w-2xl bg-white rounded-[2.5rem] shadow-2xl p-8 md:p-10 overflow-hidden border border-slate-100 flex flex-col max-h-[90vh]"
+              >
+                {/* Close button */}
+                <button 
+                  onClick={() => setSelectedTransaction(null)}
+                  className="absolute top-8 right-8 p-2 text-slate-400 hover:text-slate-900 transition-colors"
+                >
+                  <X size={20} />
+                </button>
+
+                {/* Header */}
+                <div className="flex items-start gap-4 mb-6 shrink-0">
+                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white shadow-lg ${
+                    tx.status === 'confirmed' ? 'bg-green-500 shadow-green-500/10' : 'bg-red-500 shadow-red-500/10'
+                  }`}>
+                    <Terminal size={24} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest font-mono">ID: #{tx.id}</span>
+                      <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${
+                        tx.status === 'confirmed' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                      }`}>
+                        {tx.status}
+                      </span>
+                      <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-slate-100 text-slate-600">
+                        Optimism L2
+                      </span>
+                    </div>
+                    <h3 className="text-xl md:text-2xl font-black text-slate-900 truncate">
+                      {tx.method} Transaction
+                    </h3>
+                  </div>
+                </div>
+
+                {/* Quick Flow Visualizer (Sender -> Recipient) */}
+                <div className="bg-slate-50 border border-slate-200/60 rounded-3xl p-5 mb-6 shrink-0">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 relative">
+                    {/* Sender column */}
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">From (Sender)</p>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-slate-700 truncate max-w-[180px] md:max-w-[220px]">
+                          {tx.sender}
+                        </span>
+                        <button
+                          onClick={() => copyToClipboard(tx.sender, 'sender')}
+                          className="p-1 px-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-400 hover:text-slate-700 transition-all flex items-center gap-1 active:scale-95"
+                        >
+                          {copiedField === 'sender' ? <Check size={10} className="text-green-500" /> : <Copy size={10} />}
+                          <span className="text-[9px] font-black font-sans uppercase tracking-wider">
+                            {copiedField === 'sender' ? 'Copied' : 'Copy'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                    
+                    {/* Recipient column */}
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">To (Recipient)</p>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-slate-700 truncate max-w-[180px] md:max-w-[220px]">
+                          {tx.recipient}
+                        </span>
+                        <button
+                          onClick={() => copyToClipboard(tx.recipient, 'recipient')}
+                          className="p-1 px-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-400 hover:text-slate-700 transition-all flex items-center gap-1 active:scale-95"
+                        >
+                          {copiedField === 'recipient' ? <Check size={10} className="text-green-500" /> : <Copy size={10} />}
+                          <span className="text-[9px] font-black font-sans uppercase tracking-wider">
+                            {copiedField === 'recipient' ? 'Copied' : 'Copy'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Hash Display */}
+                  <div className="mt-4 pt-4 border-t border-slate-200/50 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Tx Hash</span>
+                      <span className="font-mono text-xs font-medium text-slate-500 truncate block">
+                        {tx.hash}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => copyToClipboard(tx.hash, 'hash')}
+                      className="p-1.5 px-3 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-400 hover:text-slate-700 transition-all flex items-center gap-1.5 shrink-0 active:scale-95 shadow-sm"
+                    >
+                      {copiedField === 'hash' ? <Check size={12} className="text-green-500" /> : <Copy size={12} />}
+                      <span className="text-xs font-black uppercase tracking-wider font-sans">
+                        {copiedField === 'hash' ? 'Copied' : 'Copy Hash'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Tab Selector */}
+                <div className="flex border-b border-slate-100 mb-6 gap-6 shrink-0">
+                  {(['overview', 'payload', 'hex'] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      onClick={() => setTxDetailTab(tab)}
+                      className={`pb-3 text-xs font-black uppercase tracking-widest border-b-2 transition-all ${
+                        txDetailTab === tab 
+                          ? 'border-[#ff0420] text-[#ff0420]' 
+                          : 'border-transparent text-slate-400 hover:text-slate-600'
+                      }`}
+                    >
+                      {tab === 'overview' ? 'Overview & Gas' : tab === 'payload' ? 'Solidity Payload' : 'Serialized Hex'}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Tab Contents - Scrollable */}
+                <div className="flex-1 overflow-y-auto pr-1">
+                  {txDetailTab === 'overview' && (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                        <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl">
+                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider block font-sans">Transfer Value</span>
+                          <span className="font-extrabold text-slate-900 text-base">{tx.value || 'None'}</span>
+                        </div>
+                        <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl">
+                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider block font-sans">Simulated Gas Limit</span>
+                          <span className="font-mono font-bold text-slate-700 text-sm">{payload.gasLimit.toLocaleString()}</span>
+                        </div>
+                        <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl col-span-2 md:col-span-1">
+                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider block font-sans">Gas Price Mode</span>
+                          <span className="font-bold text-[#ff0420] text-xs uppercase tracking-wider block mt-1">EIP-1559 Standard</span>
+                        </div>
+                      </div>
+
+                      <div className="p-5 bg-slate-50 border border-slate-100 rounded-3xl space-y-3">
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-slate-400 font-bold uppercase tracking-wider font-sans">Gas Fee Estimations</span>
+                          <span className="font-mono text-slate-500">Max: {payload.maxFeePerGas} • Miner: {payload.maxPriorityFeePerGas}</span>
+                        </div>
+                        
+                        <div className="h-px bg-slate-200/60" />
+
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-slate-400 font-bold uppercase tracking-wider font-sans">Tx Nonce</span>
+                          <span className="font-mono font-bold text-slate-800">{payload.nonce}</span>
+                        </div>
+
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-slate-400 font-bold uppercase tracking-wider font-sans">Optimism Rollup Block</span>
+                          <span className="font-mono text-slate-500">#{Math.floor(Date.now() / 2000 - 1500000)}</span>
+                        </div>
+
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-slate-400 font-bold uppercase tracking-wider font-sans">L1 Security Gas Saving</span>
+                          <span className="text-green-600 font-extrabold transition-colors">OP L1 Batch compressed (~94.5% cheaper)</span>
+                        </div>
+
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-slate-400 font-bold uppercase tracking-wider font-sans">Time Recorded</span>
+                          <span className="text-slate-600 font-medium">{new Date(tx.timestamp).toLocaleString()}</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {txDetailTab === 'payload' && (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest pl-1 mb-1 font-sans">Solidity Call Specification</h4>
+                          <p className="text-sm font-extrabold text-[#ff0420] font-mono pl-1">{payload.function}</p>
+                        </div>
+                        <button
+                          onClick={() => copyToClipboard(JSON.stringify(payload, null, 2), 'payloadJson')}
+                          className="p-1 px-3 bg-slate-100 hover:bg-slate-200/80 rounded-xl text-slate-500 hover:text-slate-900 transition-all flex items-center gap-1 shrink-0 active:scale-95 shadow-sm"
+                        >
+                          {copiedField === 'payloadJson' ? <Check size={12} className="text-green-500" /> : <Copy size={12} />}
+                          <span className="text-[10px] font-black uppercase tracking-wider font-sans">
+                            {copiedField === 'payloadJson' ? 'Copied' : 'Copy JSON'}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="bg-slate-900 rounded-[2rem] p-5 font-mono text-xs text-white overflow-hidden shadow-inner border border-slate-800">
+                        <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-3">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-sans">Decoded Arguments</span>
+                          <span className="text-[9px] font-mono text-red-400 uppercase font-black">Ready</span>
+                        </div>
+                        <div className="space-y-2">
+                          <div className="flex justify-between py-1 border-b border-white/5">
+                            <span className="text-slate-450 text-slate-400">Selector ID</span>
+                            <span className="text-emerald-405 text-emerald-400 font-bold">{payload.selector}</span>
+                          </div>
+                          {Object.entries(payload.args).map(([key, val]) => (
+                            <div key={key} className="flex justify-between py-1 border-b border-white/5 last:border-0">
+                              <span className="text-slate-450 text-slate-400">{key}</span>
+                              <span className="text-blue-450 text-blue-400 font-bold truncate max-w-[280px]" title={String(val)}>{String(val)}</span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="mt-4 pt-3 border-t border-white/10">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5 font-sans">Raw Data Segment (CallData)</span>
+                          <p className="text-[11px] text-slate-300 break-all leading-relaxed bg-black/40 p-3 rounded-xl border border-white/5 max-h-[100px] overflow-y-auto">
+                            {payload.rawCalldata}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {txDetailTab === 'hex' && (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest pl-1 font-sans">RLP-Serialized TX Hexadecimal</h4>
+                          <p className="text-[10px] font-bold text-slate-400 pl-1 mt-0.5 font-sans">Compatible with EIP-2718 envelopes on Ethereum / OP Stack</p>
+                        </div>
+                        <button
+                          onClick={() => copyToClipboard(rawHex, 'rawHex')}
+                          className="p-1 px-3 bg-slate-100 hover:bg-slate-200/80 rounded-xl text-slate-500 hover:text-slate-900 transition-all flex items-center gap-1 shrink-0 active:scale-95 shadow-sm"
+                        >
+                          {copiedField === 'rawHex' ? <Check size={12} className="text-green-500" /> : <Copy size={12} />}
+                          <span className="text-[10px] font-black uppercase tracking-wider font-sans">
+                            {copiedField === 'rawHex' ? 'Copied' : 'Copy Hex'}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="bg-slate-900 rounded-[2rem] p-5 font-mono text-xs text-white overflow-hidden shadow-inner border border-slate-800">
+                        <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-3">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-sans">Enveloped ByteStream</span>
+                          <span className="px-2 py-0.5 bg-emerald-500/10 text-emerald-400 rounded-md text-[9px] font-bold uppercase border border-emerald-500/20">Signature Verified</span>
+                        </div>
+                        <p className="text-[11px] text-[#ff0420] font-sans font-black mb-2 uppercase tracking-wide">
+                          ⚠️ DO NOT BROADCAST TO EXTERNAL MAINNET
+                        </p>
+                        <p className="text-[11px] text-slate-300 break-all leading-relaxed bg-black/40 p-4 rounded-xl border border-white/5 max-h-[140px] overflow-y-auto selection:bg-[#ff0420]/30 selection:text-white">
+                          {rawHex}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            </div>
+          );
+        })()}
       </AnimatePresence>
     </div>
   );

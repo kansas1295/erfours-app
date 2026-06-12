@@ -6,7 +6,7 @@ import axios from 'axios';
 // Compatible with both CommonJS (production build) and ES Modules (development tsx)
 const currentDirname = typeof __dirname !== 'undefined'
   ? __dirname
-  : dirname(fileURLToPath(import.meta.url));
+  : (typeof import.meta !== 'undefined' && import.meta.url ? dirname(fileURLToPath(import.meta.url)) : process.cwd());
 
 async function startServer() {
   const app = express();
