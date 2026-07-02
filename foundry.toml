@@ -1,0 +1,7 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+
+[rpc_endpoints]
+mainnet = "https://virtual.mainnet.rpc.tenderly.co/erfours/erf40/a3eae5f3-6250-405d-94a2-c988239f16c2-15ad8e"

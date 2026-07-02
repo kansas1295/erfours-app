@@ -31,9 +31,6 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 
 // --- Constants & ABIs ---
-const CONTRACT1_ADDRESS = "0xF03441E04F1f602e8Eb3ab80735a79880CA05AE6"; // Example address
-const CONTRACT2_ADDRESS = "0x742d35Cc6634C0532925a3b844Bc454e4438f44e"; // Example address
-
 const CONTRACT1_ABI = [
   "function value() public view returns (uint256)",
   "function setValue(uint256 _value) public"
@@ -42,6 +39,88 @@ const CONTRACT1_ABI = [
 const CONTRACT2_ABI = [
   "function name() public view returns (string)",
   "function setName(string memory _name) public"
+];
+
+// --- Networks Config ---
+interface NetworkConfig {
+  id: string;
+  name: string;
+  chainId: number;
+  rpcUrl: string;
+  explorerUrl: string;
+  currencySymbol: string;
+  color: string;
+  contract1: string;
+  contract2: string;
+}
+
+const NETWORKS: NetworkConfig[] = [
+  {
+    id: 'tenderly',
+    name: 'Erfours-tenderly (VNet)',
+    chainId: 1,
+    rpcUrl: 'https://virtual.mainnet.rpc.tenderly.co/erfours/erf40/a3eae5f3-6250-405d-94a2-c988239f16c2-15ad8e',
+    explorerUrl: 'https://dashboard.tenderly.co/erfours/erf40/sandbox',
+    currencySymbol: 'ETH',
+    color: '#E0234E',
+    contract1: '0xF03441E04F1f602e8Eb3ab80735a79880CA05AE6',
+    contract2: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e',
+  },
+  {
+    id: 'ethereum',
+    name: 'Ethereum Mainnet',
+    chainId: 1,
+    rpcUrl: 'https://cloudflare-eth.com',
+    explorerUrl: 'https://etherscan.io',
+    currencySymbol: 'ETH',
+    color: '#627eeA',
+    contract1: '0xF03441E04F1f602e8Eb3ab80735a79880CA05AE6',
+    contract2: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e',
+  },
+  {
+    id: 'optimism',
+    name: 'Optimism Mainnet',
+    chainId: 10,
+    rpcUrl: 'https://mainnet.optimism.io',
+    explorerUrl: 'https://optimistic.etherscan.io',
+    currencySymbol: 'OP',
+    color: '#ff0420',
+    contract1: '0x3EF20c578f237bfB084920B7952467ceBcDFFDFE',
+    contract2: '0x1ab2a15c82bcffdB943B9aca0082F870820A0180',
+  },
+  {
+    id: 'arbitrum',
+    name: 'Arbitrum One',
+    chainId: 42161,
+    rpcUrl: 'https://arb1.arbitrum.io/rpc',
+    explorerUrl: 'https://arbiscan.io',
+    currencySymbol: 'ARB',
+    color: '#28a0f0',
+    contract1: '0xcF3541E04F1f602e8Eb3ab80735a79880CA05AE6',
+    contract2: '0x842d35Cc6634C0532925a3b844Bc454e4438f44e',
+  },
+  {
+    id: 'base',
+    name: 'Base Mainnet',
+    chainId: 8453,
+    rpcUrl: 'https://mainnet.base.org',
+    explorerUrl: 'https://basescan.org',
+    currencySymbol: 'ETH',
+    color: '#0052ff',
+    contract1: '0xdF3541E04F1f602e8Eb3ab80735a79880CA05AE6',
+    contract2: '0x942d35Cc6634C0532925a3b844Bc454e4438f44e',
+  },
+  {
+    id: 'polygon',
+    name: 'Polygon POS',
+    chainId: 137,
+    rpcUrl: 'https://polygon-rpc.com',
+    explorerUrl: 'https://polygonscan.com',
+    currencySymbol: 'POL',
+    color: '#8247e5',
+    contract1: '0x4f3441E04f1f602e8Eb3ab80735a79880A1241f',
+    contract2: '0x242d35Cc6634C0532925a3b844Bc454e4438f44c',
+  }
 ];
 
 // --- Types ---
@@ -93,18 +172,59 @@ interface Token {
   apr: number;
 }
 
-const MOCK_TOKENS: Token[] = [
-  { id: '1', symbol: 'OP', name: 'Optimism', balance: '1,250.00', color: 'bg-[#ff0420]', apr: 12.5 },
-  { id: '2', symbol: 'ETH', name: 'Ethereum', balance: '4.52', color: 'bg-blue-500', apr: 4.2 },
-  { id: '3', symbol: 'USDC', name: 'USD Coin', balance: '12,450.00', color: 'bg-green-500', apr: 6.8 },
-  { id: '4', symbol: 'SNX', name: 'Synthetix', balance: '342.10', color: 'bg-purple-500', apr: 18.2 },
-];
+const NETWORK_TOKENS: Record<string, Token[]> = {
+  tenderly: [
+    { id: '1', symbol: 'ETH', name: 'Tenderly ETH', balance: '100.00', color: 'bg-[#E0234E]', apr: 5.0 },
+    { id: '2', symbol: 'USDC', name: 'USD Coin (Virtual)', balance: '50,000.00', color: 'bg-green-500', apr: 6.8 },
+    { id: '3', symbol: 'DAI', name: 'DAI Stablecoin', balance: '10,000.00', color: 'bg-yellow-500', apr: 5.5 },
+  ],
+  ethereum: [
+    { id: '1', symbol: 'ETH', name: 'Ethereum', balance: '4.52', color: 'bg-[#627eeA]', apr: 4.2 },
+    { id: '2', symbol: 'USDC', name: 'USD Coin', balance: '12,450.00', color: 'bg-green-500', apr: 6.8 },
+    { id: '3', symbol: 'UNI', name: 'Uniswap', balance: '1,250.00', color: 'bg-pink-500', apr: 12.5 },
+    { id: '4', symbol: 'LINK', name: 'Chainlink', balance: '342.10', color: 'bg-blue-600', apr: 18.2 },
+  ],
+  optimism: [
+    { id: '1', symbol: 'OP', name: 'Optimism', balance: '520.00', color: 'bg-[#ff0420]', apr: 8.5 },
+    { id: '2', symbol: 'ETH', name: 'Ethereum (OP)', balance: '2.80', color: 'bg-[#627eeA]', apr: 5.2 },
+    { id: '3', symbol: 'USDC', name: 'USD Coin', balance: '4,100.00', color: 'bg-green-500', apr: 6.8 },
+    { id: '4', symbol: 'VELO', name: 'Velodrome Token', balance: '10,500.00', color: 'bg-cyan-600', apr: 28.4 },
+  ],
+  arbitrum: [
+    { id: '1', symbol: 'ARB', name: 'Arbitrum', balance: '1,420.00', color: 'bg-[#28a0f0]', apr: 9.1 },
+    { id: '2', symbol: 'ETH', name: 'Ethereum (Arb)', balance: '1.95', color: 'bg-[#627eeA]', apr: 4.2 },
+    { id: '3', symbol: 'USDT', name: 'Tether USD', balance: '8,200.00', color: 'bg-emerald-500', apr: 5.5 },
+    { id: '4', symbol: 'GMX', name: 'GMX Token', balance: '45.00', color: 'bg-purple-600', apr: 21.0 },
+  ],
+  base: [
+    { id: '1', symbol: 'ETH', name: 'Ethereum (Base)', balance: '3.12', color: 'bg-[#0052ff]', apr: 3.8 },
+    { id: '2', symbol: 'USDC', name: 'USD Coin', balance: '1,850.00', color: 'bg-green-500', apr: 6.5 },
+    { id: '3', symbol: 'DEGEN', name: 'Degen Token', balance: '85,000.00', color: 'bg-pink-600', apr: 45.2 },
+    { id: '4', symbol: 'cbETH', name: 'Coinbase Staked ETH', balance: '0.85', color: 'bg-blue-605', apr: 4.1 },
+  ],
+  polygon: [
+    { id: '1', symbol: 'POL', name: 'Polygon Eco Token', balance: '2,850.00', color: 'bg-[#8247e5]', apr: 7.2 },
+    { id: '2', symbol: 'ETH', name: 'WETH on Polygon', balance: '0.75', color: 'bg-[#627eeA]', apr: 4.5 },
+    { id: '3', symbol: 'USDC', name: 'Bridged USDC', balance: '3,200.00', color: 'bg-green-500', apr: 6.4 },
+    { id: '4', symbol: 'QUICK', name: 'Quickswap Token', balance: '1,500.00', color: 'bg-blue-500', apr: 15.8 },
+  ]
+};
 
 const TOKEN_PRICES: Record<string, number> = {
-  'OP': 2.25,
   'ETH': 3150.00,
   'USDC': 1.00,
-  'SNX': 2.10,
+  'USDT': 1.00,
+  'DAI': 1.00,
+  'UNI': 7.25,
+  'LINK': 15.40,
+  'OP': 1.85,
+  'VELO': 0.12,
+  'ARB': 0.95,
+  'GMX': 28.50,
+  'DEGEN': 0.015,
+  'cbETH': 3280.00,
+  'POL': 0.42,
+  'QUICK': 0.08,
 };
 
 // --- Transaction Data Payload & Raw Hex Generators ---
@@ -174,7 +294,7 @@ const getPayloadDetails = (tx: Transaction) => {
 };
 
 const generateRawHex = (tx: Transaction) => {
-  const chainId = "0a"; // Optimism (10)
+  const chainId = "01"; // Ethereum (1)
   const txNonce = tx.id ? ((parseInt(tx.id) || 1) + 12).toString(16).padStart(2, '0') : "0c";
   const priorityFeeBytes = "012a05f200";
   const maxFeeBytes = "04a817c800";
@@ -203,10 +323,15 @@ const generateRawHex = (tx: Transaction) => {
 };
 
 export default function App() {
+  const [selectedNetwork, setSelectedNetwork] = useState<NetworkConfig>(NETWORKS[0]);
+  const [showNetworkDropdown, setShowNetworkDropdown] = useState(false);
+  const CONTRACT1_ADDRESS = selectedNetwork.contract1;
+  const CONTRACT2_ADDRESS = selectedNetwork.contract2;
+
   const [activeTab, setActiveTab] = useState<'overview' | 'contracts' | 'import' | 'history' | 'debug' | 'explorer'>('overview');
   const [contractState, setContractState] = useState<ContractState>({
     value: '452',
-    name: 'Optimism Project Registry',
+    name: 'Ethereum Project Registry',
     loading: false,
     error: null,
     verification: {
@@ -222,8 +347,8 @@ export default function App() {
       contract2: 'Verification successful',
     },
     transactions: [
-      { id: '1', hash: '0x3ef20c578f237bfb084920b7952467cebcdffdfebd76bbda0bf9b7b960a7ea21', method: 'setName', sender: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e', recipient: CONTRACT2_ADDRESS, value: 'Optimism Project Registry', status: 'confirmed', timestamp: Date.now() - 3600000 },
-      { id: '2', hash: '0x1ab2a15c82bcffdb943b9aca0082f870820a0180843b9aca008502540be4bf82', method: 'setValue', sender: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e', recipient: CONTRACT1_ADDRESS, value: '452', status: 'confirmed', timestamp: Date.now() - 86400000 },
+      { id: '1', hash: '0x3ef20c578f237bfb084920b7952467cebcdffdfebd76bbda0bf9b7b960a7ea21', method: 'setName', sender: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e', recipient: selectedNetwork.contract2, value: 'Ethereum Project Registry', status: 'confirmed', timestamp: Date.now() - 3600000 },
+      { id: '2', hash: '0x1ab2a15c82bcffdb943b9aca0082f870820a0180843b9aca008502540be4bf82', method: 'setValue', sender: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e', recipient: selectedNetwork.contract1, value: '452', status: 'confirmed', timestamp: Date.now() - 86400000 },
     ],
     customContracts: [],
   });
@@ -273,70 +398,66 @@ export default function App() {
   const [customAddressInput, setCustomAddressInput] = useState('');
   const [generatedKeypair, setGeneratedKeypair] = useState<{ address: string; privateKey: string; mnemonic: string } | null>(null);
 
-  // Dynamic user specific balances on Optimism
+  // Dynamic user specific balances on Ethereum
   const [walletBalances, setWalletBalances] = useState<Record<string, Record<string, string>>>({
     '0x742d35Cc6634C0532925a3b844Bc454e4438f44e': {
-      'OP': '1,250.00',
+      'UNI': '1,250.00',
       'ETH': '4.52',
       'USDC': '12,450.00',
-      'SNX': '342.10'
+      'LINK': '342.10'
     },
     '0xF03441E04F1f602e8Eb3ab80735a79880CA05AE6': {
-      'OP': '210.00',
+      'UNI': '210.00',
       'ETH': '1.20',
       'USDC': '0.00',
-      'SNX': '15.50'
+      'LINK': '15.50'
     }
   });
 
   const [stakedBalances, setStakedBalances] = useState<Record<string, Record<string, string>>>({
     '0x742d35Cc6634C0532925a3b844Bc454e4438f44e': {
-      'OP': '250.00',
+      'UNI': '250.00',
       'ETH': '1.50',
       'USDC': '1,200.00',
-      'SNX': '50.00'
+      'LINK': '50.00'
     },
     '0xF03441E04F1f602e8Eb3ab80735a79880CA05AE6': {
-      'OP': '10.00',
+      'UNI': '10.00',
       'ETH': '0.00',
       'USDC': '0.00',
-      'SNX': '0.00'
+      'LINK': '0.00'
     }
   });
 
   const getTokensForAddress = (address: string | null) => {
     const addr = address || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
-    const balances = walletBalances[addr] || {
-      'OP': '100.00',
-      'ETH': '2.50',
-      'USDC': '500.00',
-      'SNX': '50.00'
-    };
-    return [
-      { id: '1', symbol: 'OP', name: 'Optimism', balance: balances['OP'], color: 'bg-[#ff0420]', apr: 12.5 },
-      { id: '2', symbol: 'ETH', name: 'Ethereum', balance: balances['ETH'], color: 'bg-blue-500', apr: 4.2 },
-      { id: '3', symbol: 'USDC', name: 'USD Coin', balance: balances['USDC'], color: 'bg-green-500', apr: 6.8 },
-      { id: '4', symbol: 'SNX', name: 'Synthetix', balance: balances['SNX'], color: 'bg-purple-500', apr: 18.2 },
-    ];
+    const activeNetId = selectedNetwork ? selectedNetwork.id : 'ethereum';
+    const activeTokens = NETWORK_TOKENS[activeNetId] || NETWORK_TOKENS['ethereum'];
+    const balances = walletBalances[addr] || {};
+    return activeTokens.map(t => {
+      const liveBal = balances[t.symbol] !== undefined ? balances[t.symbol] : t.balance;
+      return {
+        ...t,
+        balance: liveBal
+      };
+    });
   };
 
   const tokens = getTokensForAddress(walletAddress);
-  const ethBalance = tokens.find(t => t.symbol === 'ETH')?.balance || '4.52';
+  const nativeToken = tokens[0] || { symbol: 'ETH', balance: '0.00' };
+  const ethBalance = nativeToken.balance;
 
   const activeUserAddr = walletAddress || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
-  const currentWalletBalances = walletBalances[activeUserAddr] || {
-    'OP': '100.00', 'ETH': '2.50', 'USDC': '500.00', 'SNX': '50.00'
-  };
-  const currentStakedBalances = stakedBalances[activeUserAddr] || {
-    'OP': '0.00', 'ETH': '0.00', 'USDC': '0.00', 'SNX': '0.00'
-  };
+  const currentWalletBalances = walletBalances[activeUserAddr] || {};
+  const currentStakedBalances = stakedBalances[activeUserAddr] || {};
 
   const { totalNetWorth, walletValue, stakedValue, tokenNetWorthDetails } = (() => {
     let wVal = 0;
     let sVal = 0;
-    const details = ['OP', 'ETH', 'USDC', 'SNX'].map(symbol => {
+    const details = tokens.map(t => {
+      const symbol = t.symbol;
       const price = TOKEN_PRICES[symbol] || 0;
-      const wBal = parseFloat((currentWalletBalances[symbol] || '0').replace(/,/g, '')) || 0;
+      const wBal = parseFloat((currentWalletBalances[symbol] !== undefined ? currentWalletBalances[symbol] : t.balance).replace(/,/g, '')) || 0;
       const sBal = parseFloat((currentStakedBalances[symbol] || '0').replace(/,/g, '')) || 0;
       const wUSD = wBal * price;
       const sUSD = sBal * price;
@@ -393,8 +514,8 @@ export default function App() {
   const generateMockKeypair = () => {
     setIsGenerating(true);
     const mnemonics = [
-      "fringe optimal active optimism layered transaction rollup gas priority security challenge batch",
-      "shield beacon decentralize cannon superchain layer zero bridge sequencers fraud proof l2",
+      "fringe optimal active ethereum layer1 transaction consensus gas priority security validation state",
+      "shield beacon decentralize mainnet layer one bridge validation proof system core",
       "vintage digital abstract retro design architecture layout elegant crisp slate charcoal",
       "merkle root state branch hash consensus genesis blocks validity proofs system engineering",
       "orbit flight nebula gravity fuel capsule lunar cosmos satellite thruster telemetry speed",
@@ -440,7 +561,7 @@ export default function App() {
   // Mock checking verification status
   const checkVerification = (address: string) => {
     // In a real app, you would query Etherscan API
-    window.open(`https://optimistic.etherscan.io/address/${address}#code`, '_blank');
+    window.open(`https://etherscan.io/address/${address}#code`, '_blank');
   };
 
   const handleVerify = async (contractKey: 'contract1' | 'contract2') => {
@@ -448,7 +569,7 @@ export default function App() {
     const name = contractKey === 'contract1' ? 'Value Controller' : 'Identity Registry';
     
     const statusSteps = [
-      "Connecting to Optimism RPC...",
+      "Connecting to Ethereum RPC...",
       "Fetching contract bytecode from blockchain...",
       "Requesting verification status from Etherscan...",
       "Analyzing compilation artifacts...",
@@ -468,7 +589,7 @@ export default function App() {
       const verifyRes = await fetch('/api/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ address, name })
+        body: JSON.stringify({ address, name, network: selectedNetwork.id })
       });
       
       const verifyData = await verifyRes.json();
@@ -500,7 +621,7 @@ export default function App() {
 
         // Check actual status
         try {
-          const statusRes = await fetch(`/api/verify-status/${address}`);
+          const statusRes = await fetch(`/api/verify-status/${address}?network=${selectedNetwork.id}`);
           const statusData = await statusRes.json();
           
           if (statusData.result === 'Pass') {
@@ -536,13 +657,38 @@ export default function App() {
   };
 
   const fetchContractData = async () => {
-    setContractState(prev => ({ ...prev, loading: true }));
+    setContractState(prev => ({ ...prev, loading: true, error: null }));
     try {
-      await new Promise(resolve => setTimeout(resolve, 800));
+      let liveValue = '';
+      let liveName = '';
+
+      // Try reading from public RPC
+      try {
+        const provider = new ethers.JsonRpcProvider(selectedNetwork.rpcUrl);
+        
+        const contract1 = new ethers.Contract(CONTRACT1_ADDRESS, CONTRACT1_ABI, provider);
+        try {
+          const val = await contract1.value();
+          liveValue = val.toString();
+        } catch (e) {
+          console.log(`Could not fetch Contract1 value on ${selectedNetwork.name}, falling back:`, e);
+        }
+
+        const contract2 = new ethers.Contract(CONTRACT2_ADDRESS, CONTRACT2_ABI, provider);
+        try {
+          const name = await contract2.name();
+          liveName = name.toString();
+        } catch (e) {
+          console.log(`Could not fetch Contract2 name on ${selectedNetwork.name}, falling back:`, e);
+        }
+      } catch (err) {
+        console.warn("Public RPC query failed, using simulator/local data:", err);
+      }
+
       setContractState(prev => ({
         ...prev,
-        value: (Math.floor(Math.random() * 1000) + 100).toString(),
-        name: "Optimism Project Registry",
+        value: liveValue || prev.value || "452",
+        name: liveName || prev.name || `${selectedNetwork.name} Project Registry`,
         loading: false,
         error: null,
       }));
@@ -553,19 +699,41 @@ export default function App() {
 
   useEffect(() => {
     fetchContractData();
-  }, []);
+  }, [selectedNetwork]);
 
   const handleUpdateValue = async () => {
     if (!newValue) return;
     setIsProcessing(true);
     try {
-      // Logic for Contract1.setValue
-      console.log(`Setting value to ${newValue} on ${CONTRACT1_ADDRESS}`);
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      
+      let txHash = '0x' + Math.random().toString(16).substring(2, 66);
+      let isSimulated = true;
+
+      // If wallet is connected, try to execute real transaction using metamask/eip-1193 provider
+      if (typeof (window as any).ethereum !== 'undefined' && walletAddress) {
+        try {
+          const provider = new ethers.BrowserProvider((window as any).ethereum);
+          const signer = await provider.getSigner();
+          const contract1 = new ethers.Contract(CONTRACT1_ADDRESS, CONTRACT1_ABI, signer);
+          
+          console.log(`Executing real on-chain transaction to set value to ${newValue}...`);
+          const tx = await contract1.setValue(newValue);
+          txHash = tx.hash;
+          isSimulated = false;
+          
+          await tx.wait();
+        } catch (err: any) {
+          console.error("Real transaction failed, running simulation fallback:", err);
+          alert(`On-chain transaction encountered an issue: ${err.message || err}. Running simulation instead.`);
+        }
+      }
+
+      if (isSimulated) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+      }
+
       const newTx: Transaction = {
         id: Math.random().toString(36).substring(7),
-        hash: '0x' + Math.random().toString(16).substring(2, 66),
+        hash: txHash,
         method: 'setValue',
         sender: walletAddress || '0x742...f44', // Use wallet address if available
         recipient: CONTRACT1_ADDRESS,
@@ -580,8 +748,9 @@ export default function App() {
         transactions: [newTx, ...prev.transactions]
       }));
       setNewValue('');
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      alert(`Error updating value: ${err.message || err}`);
     } finally {
       setIsProcessing(false);
     }
@@ -591,13 +760,34 @@ export default function App() {
     if (!newName) return;
     setIsProcessing(true);
     try {
-      // Logic for Contract2.setName
-      console.log(`Setting name to ${newName} on ${CONTRACT2_ADDRESS}`);
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      let txHash = '0x' + Math.random().toString(16).substring(2, 66);
+      let isSimulated = true;
+
+      if (typeof (window as any).ethereum !== 'undefined' && walletAddress) {
+        try {
+          const provider = new ethers.BrowserProvider((window as any).ethereum);
+          const signer = await provider.getSigner();
+          const contract2 = new ethers.Contract(CONTRACT2_ADDRESS, CONTRACT2_ABI, signer);
+          
+          console.log(`Executing real on-chain transaction to set name to ${newName}...`);
+          const tx = await contract2.setName(newName);
+          txHash = tx.hash;
+          isSimulated = false;
+          
+          await tx.wait();
+        } catch (err: any) {
+          console.error("Real transaction failed, running simulation fallback:", err);
+          alert(`On-chain transaction encountered an issue: ${err.message || err}. Running simulation instead.`);
+        }
+      }
+
+      if (isSimulated) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+      }
 
       const newTx: Transaction = {
         id: Math.random().toString(36).substring(7),
-        hash: '0x' + Math.random().toString(16).substring(2, 66),
+        hash: txHash,
         method: 'setName',
         sender: walletAddress || '0x742...f44', // Use wallet address if available
         recipient: CONTRACT2_ADDRESS,
@@ -612,8 +802,9 @@ export default function App() {
         transactions: [newTx, ...prev.transactions]
       }));
       setNewName('');
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      alert(`Error updating name: ${err.message || err}`);
     } finally {
       setIsProcessing(false);
     }
@@ -621,15 +812,38 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
+      <style>{`
+        .bg-\\[\\#627eeA\\] { background-color: ${selectedNetwork.color} !important; }
+        .text-\\[\\#627eeA\\] { color: ${selectedNetwork.color} !important; }
+        .fill-\\[\\#627eeA\\] { fill: ${selectedNetwork.color} !important; }
+        .border-\\[\\#627eeA\\] { border-color: ${selectedNetwork.color} !important; }
+        .hover\\:text-\\[\\#627eeA\\]:hover { color: ${selectedNetwork.color} !important; }
+        .hover\\:bg-\\[\\#627eeA\\]:hover { background-color: ${selectedNetwork.color} !important; }
+        .hover\\:border-\\[\\#627eeA\\]:hover { border-color: ${selectedNetwork.color} !important; }
+        .group:hover .group-hover\\:text-\\[\\#627eeA\\] { color: ${selectedNetwork.color} !important; }
+        .group:hover .group-hover\\:border-\\[\\#627eeA\\] { border-color: ${selectedNetwork.color} !important; }
+        .focus\\:border-\\[\\#627eeA\\]:focus { border-color: ${selectedNetwork.color} !important; }
+        
+        /* Overrides for generic indigo indicators */
+        .text-indigo-500 { color: ${selectedNetwork.color} !important; }
+        .text-indigo-600 { color: ${selectedNetwork.color} !important; }
+        .bg-indigo-50 { background-color: ${selectedNetwork.color}10 !important; }
+        .bg-indigo-500 { background-color: ${selectedNetwork.color} !important; }
+        .border-indigo-100 { border-color: ${selectedNetwork.color}20 !important; }
+        .border-indigo-200 { border-color: ${selectedNetwork.color}40 !important; }
+        .focus\\:ring-indigo-100:focus { --tw-ring-color: ${selectedNetwork.color}20 !important; }
+        .shadow-indigo-500\\/20 { --tw-shadow-color: ${selectedNetwork.color}30 !important; }
+        .shadow-indigo-500\\/30 { --tw-shadow-color: ${selectedNetwork.color}40 !important; }
+      `}</style>
       {/* Navbar */}
       <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200 px-6 py-4">
         <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-2">
-            <div className="w-10 h-10 bg-[#ff0420] rounded-xl flex items-center justify-center text-white shadow-lg shadow-red-500/20">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-lg transition-all" style={{ backgroundColor: selectedNetwork.color, boxShadow: `0 4px 14px ${selectedNetwork.color}30` }}>
               <Activity size={24} />
             </div>
             <div>
-              <h1 className="font-bold text-lg leading-tight">Optimism</h1>
+              <h1 className="font-bold text-lg leading-tight">{selectedNetwork.name}</h1>
               <p className="text-xs text-slate-500 font-medium tracking-wide uppercase">Core Ops Dashboard</p>
             </div>
           </div>
@@ -639,23 +853,84 @@ export default function App() {
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab.toLowerCase() as any)}
-                className={`text-sm font-semibold transition-colors ${
-                  activeTab === tab.toLowerCase() ? 'text-[#ff0420]' : 'text-slate-500 hover:text-slate-800'
-                }`}
+                className="text-sm font-semibold transition-colors cursor-pointer"
+                style={{ color: activeTab === tab.toLowerCase() ? selectedNetwork.color : '#64748b' }}
               >
                 {tab}
               </button>
             ))}
           </div>
 
-          <button 
-            onClick={walletAddress ? disconnectWallet : connectWallet}
-            disabled={isConnecting}
-            className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-slate-800 transition-all shadow-sm disabled:opacity-70"
-          >
-            <Wallet size={16} />
-            {isConnecting ? 'Connecting...' : walletAddress ? `${walletAddress.substring(0, 6)}...${walletAddress.substring(walletAddress.length - 4)}` : 'Connect Wallet'}
-          </button>
+          <div className="flex items-center gap-3">
+            {/* Custom Network Selector Dropdown */}
+            <div className="relative">
+              <button
+                id="network-selector-btn"
+                onClick={() => setShowNetworkDropdown(!showNetworkDropdown)}
+                className="flex items-center gap-2 px-3.5 py-2 bg-slate-50 border border-slate-200 hover:bg-slate-100 rounded-xl text-sm font-bold text-slate-800 transition-all cursor-pointer select-none active:scale-95 shadow-sm"
+              >
+                <span className="w-2 h-2 rounded-full animate-ping-slow" style={{ backgroundColor: selectedNetwork.color }} />
+                <span>{selectedNetwork.name.split(' ')[0]}</span>
+                <ChevronRight size={14} className={`transform transition-transform text-slate-400 ${showNetworkDropdown ? 'rotate-90' : 'rotate-0'}`} />
+              </button>
+
+              <AnimatePresence>
+                {showNetworkDropdown && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setShowNetworkDropdown(false)} />
+                    <motion.div
+                      id="network-dropdown-list"
+                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                      className="absolute right-0 mt-2 w-60 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 p-2 overflow-hidden"
+                    >
+                      <div className="px-3 py-1.5 border-b border-slate-100 text-[10px] font-black uppercase text-slate-400 tracking-wider">
+                        Select Active Network
+                      </div>
+                      <div className="space-y-1 mt-1">
+                        {NETWORKS.map((net) => {
+                          const isSelected = net.id === selectedNetwork.id;
+                          return (
+                            <button
+                              key={net.id}
+                              onClick={() => {
+                                setSelectedNetwork(net);
+                                setShowNetworkDropdown(false);
+                              }}
+                              className={`w-full flex items-center justify-between p-2.5 rounded-xl transition-all text-left cursor-pointer ${
+                                isSelected ? 'bg-slate-50 font-extrabold' : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5">
+                                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: net.color }} />
+                                <div>
+                                  <p className="text-xs font-bold text-slate-900 leading-tight">{net.name}</p>
+                                  <p className="text-[9px] font-mono text-slate-400 leading-none mt-0.5">ChainID: {net.chainId}</p>
+                                </div>
+                              </div>
+                              {isSelected && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
+            </div>
+
+            <button 
+              onClick={walletAddress ? disconnectWallet : connectWallet}
+              disabled={isConnecting}
+              className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-slate-800 transition-all shadow-sm disabled:opacity-70 cursor-pointer"
+            >
+              <Wallet size={16} />
+              {isConnecting ? 'Connecting...' : walletAddress ? `${walletAddress.substring(0, 6)}...${walletAddress.substring(walletAddress.length - 4)}` : 'Connect Wallet'}
+            </button>
+          </div>
         </div>
       </nav>
 
@@ -670,18 +945,18 @@ export default function App() {
               className="flex flex-col gap-10"
             >
               {/* Wallet Gateway Section */}
-              <div className="grid grid-cols-1 gap-6">
+               <div className="grid grid-cols-1 gap-6">
                 {!walletAddress ? (
                   <motion.div 
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="bg-white rounded-[2.5rem] p-10 border-2 border-dashed border-red-200 bg-red-50/30 flex flex-col items-center text-center space-y-6 shadow-xl shadow-red-500/5"
+                    className="bg-white rounded-[2.5rem] p-10 border-2 border-dashed border-indigo-200 bg-indigo-50/10 flex flex-col items-center text-center space-y-6 shadow-xl shadow-indigo-500/5"
                   >
-                    <div className="w-20 h-20 bg-white rounded-3xl flex items-center justify-center text-[#ff0420] shadow-2xl shadow-red-500/20 border border-red-100">
+                    <div className="w-20 h-20 bg-white rounded-3xl flex items-center justify-center text-[#627eeA] shadow-2xl shadow-indigo-500/20 border border-indigo-100">
                       <Wallet size={40} />
                     </div>
                     <div>
-                      <h3 className="text-3xl font-black text-slate-900 mb-2">Connect to Optimism</h3>
+                      <h3 className="text-3xl font-black text-slate-900 mb-2">Connect to Ethereum</h3>
                       <p className="text-slate-500 max-w-md mx-auto font-medium">
                         Securely link your EOA wallet to interact with protocol contracts, monitor yields, and manage ecosystem assets.
                       </p>
@@ -689,7 +964,7 @@ export default function App() {
                     <button 
                       onClick={connectWallet}
                       disabled={isConnecting}
-                      className="px-10 py-5 bg-[#ff0420] text-white rounded-[2rem] font-black text-lg hover:bg-black transition-all shadow-xl shadow-red-500/30 active:scale-95 disabled:opacity-50"
+                      className="px-10 py-5 bg-[#627eeA] text-white rounded-[2rem] font-black text-lg hover:bg-black transition-all shadow-xl shadow-indigo-500/30 active:scale-95 disabled:opacity-50"
                     >
                       {isConnecting ? 'Establishing Connection...' : 'Connect Wallet Now'}
                     </button>
@@ -704,17 +979,17 @@ export default function App() {
                     className="bg-slate-900 rounded-[2.5rem] p-10 text-white flex flex-col md:flex-row items-center justify-between gap-10 shadow-2xl shadow-slate-900/20 relative overflow-hidden"
                   >
                     <div className="absolute top-0 left-0 w-full h-full opacity-10 pointer-events-none">
-                      <div className="absolute top-[-100px] left-[-100px] w-[300px] h-[300px] bg-red-600 rounded-full blur-[120px]" />
+                      <div className="absolute top-[-100px] left-[-100px] w-[300px] h-[300px] bg-indigo-600 rounded-full blur-[120px]" />
                     </div>
                     
                     <div className="flex items-center gap-6 relative z-10">
-                      <div className="w-20 h-20 bg-white/10 rounded-3xl flex items-center justify-center text-[#ff0420] border border-white/10 backdrop-blur-xl">
+                      <div className="w-20 h-20 bg-white/10 rounded-3xl flex items-center justify-center text-[#627eeA] border border-white/10 backdrop-blur-xl">
                         <Shield size={40} />
                       </div>
                       <div>
                         <div className="flex items-center gap-2 mb-1">
                           <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                          <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Wallet Active • Optimism Mainnet</p>
+                          <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Wallet Active • Ethereum Mainnet</p>
                         </div>
                         <h3 className="text-4xl font-black font-mono tracking-tighter">
                           {walletAddress.substring(0, 6)}...{walletAddress.substring(walletAddress.length - 8)}
@@ -758,8 +1033,8 @@ export default function App() {
                   <Layers size={160} />
                 </div>
                 <div className="relative z-10">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-50 text-[#ff0420] text-xs font-bold mb-4 uppercase tracking-wider border border-red-100">
-                    <span className="w-2 h-2 rounded-full bg-[#ff0420] animate-pulse" />
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 text-[#627eeA] text-xs font-bold mb-4 uppercase tracking-wider border border-indigo-100">
+                    <span className="w-2 h-2 rounded-full bg-[#627eeA] animate-pulse" />
                     Mainnet Active
                   </div>
                   <h2 className="text-4xl font-extrabold text-slate-900 mb-2">Network Interaction Hub</h2>
@@ -826,7 +1101,7 @@ export default function App() {
                 <div className="space-y-8">
                   <div className="flex items-center justify-between">
                     <h3 className="text-2xl font-extrabold text-slate-900 flex items-center gap-2">
-                      <Terminal className="text-[#ff0420]" />
+                      <Terminal className="text-[#627eeA]" />
                       Protocol Controllers
                     </h3>
                     <button 
@@ -845,7 +1120,7 @@ export default function App() {
                     >
                       <div className="flex items-center justify-between mb-6">
                         <div className="flex items-center gap-3">
-                          <div className="w-12 h-12 bg-red-50 rounded-2xl flex items-center justify-center text-[#ff0420]">
+                          <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center text-[#627eeA]">
                             <Database size={24} />
                           </div>
                           <div>
@@ -853,10 +1128,10 @@ export default function App() {
                             <div className="flex items-center gap-2">
                               <p className="text-xs font-mono text-slate-400">Contract1: {CONTRACT1_ADDRESS.slice(0, 6)}...{CONTRACT1_ADDRESS.slice(-4)}</p>
                               <a 
-                                href={`https://optimistic.etherscan.io/address/${CONTRACT1_ADDRESS}`} 
+                                href={`https://etherscan.io/address/${CONTRACT1_ADDRESS}`} 
                                 target="_blank" 
                                 rel="noreferrer"
-                                className="text-slate-400 hover:text-[#ff0420] transition-colors"
+                                className="text-slate-400 hover:text-[#627eeA] transition-colors"
                                 title="View on Etherscan"
                               >
                                 <ExternalLink size={12} />
@@ -912,13 +1187,13 @@ export default function App() {
                         <div className="mb-8">
                           <div className="flex justify-between items-center mb-3">
                             <span className="text-[10px] font-black uppercase text-slate-400">Verification Progress</span>
-                            <span className="text-[10px] font-black uppercase text-[#ff0420]">{Math.round((contractState.verificationStep.contract1 / 5) * 100)}%</span>
+                            <span className="text-[10px] font-black uppercase text-[#627eeA]">{Math.round((contractState.verificationStep.contract1 / 5) * 100)}%</span>
                           </div>
                           <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
                             <motion.div 
                               initial={{ width: 0 }}
                               animate={{ width: `${(contractState.verificationStep.contract1 / 5) * 100}%` }}
-                              className="h-full bg-[#ff0420]"
+                              className="h-full bg-[#627eeA]"
                             />
                           </div>
                           <div className="mt-4 grid grid-cols-6 gap-1">
@@ -926,8 +1201,8 @@ export default function App() {
                               <div 
                                 key={s} 
                                 className={`h-1 rounded-full transition-colors ${
-                                  s <= contractState.verificationStep.contract1 ? 'bg-[#ff0420]' : 'bg-slate-100'
-                                }`} 
+                                  s <= contractState.verificationStep.contract1 ? 'bg-[#627eeA]' : 'bg-slate-100'
+                                }}`} 
                               />
                             ))}
                           </div>
@@ -960,7 +1235,7 @@ export default function App() {
                           onClick={() => {
                             navigator.clipboard.writeText(contractState.value);
                           }}
-                          className="p-3 bg-white rounded-xl border border-slate-100 shadow-sm text-slate-400 hover:text-[#ff0420] transition-colors"
+                          className="p-3 bg-white rounded-xl border border-slate-100 shadow-sm text-slate-400 hover:text-[#627eeA] transition-colors"
                           title="Copy current value"
                         >
                           <History size={20} />
@@ -975,12 +1250,12 @@ export default function App() {
                             value={newValue}
                             onChange={(e) => setNewValue(e.target.value)}
                             placeholder="Enter uint256 value..."
-                            className="w-full bg-slate-100 border border-slate-200 rounded-2xl px-5 py-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-red-100 focus:border-[#ff0420] transition-all placeholder:text-slate-400"
+                            className="w-full bg-slate-100 border border-slate-200 rounded-2xl px-5 py-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-indigo-100 focus:border-[#627eeA] transition-all placeholder:text-slate-400"
                           />
                           <button 
                             disabled={isProcessing || !newValue}
                             onClick={handleUpdateValue}
-                            className="absolute right-2 top-2 bottom-2 bg-[#ff0420] text-white px-6 rounded-xl font-bold flex items-center gap-2 hover:bg-black transition-all disabled:opacity-50 disabled:cursor-not-allowed group shadow-lg shadow-red-500/20"
+                            className="absolute right-2 top-2 bottom-2 bg-[#627eeA] text-white px-6 rounded-xl font-bold flex items-center gap-2 hover:bg-black transition-all disabled:opacity-50 disabled:cursor-not-allowed group shadow-lg shadow-indigo-500/20"
                           >
                             {isProcessing ? <RefreshCw className="animate-spin" size={18} /> : <Send size={18} className="group-hover:translate-x-1 transition-transform" />}
                             <span>Execute</span>
@@ -1246,7 +1521,7 @@ export default function App() {
                         <History size={120} />
                       </div>
                       <h4 className="text-xl font-black mb-6 flex items-center gap-2">
-                        <Activity className="text-[#ff0420]" size={20} />
+                        <Activity className="text-[#627eeA]" size={20} />
                         Live Event Feed
                       </h4>
                       <div className="space-y-4">
@@ -1270,8 +1545,8 @@ export default function App() {
                       </button>
                    </div>
 
-                   <div className="bg-white rounded-[2rem] p-8 border border-slate-200 shadow-sm transition-all hover:border-[#ff0420]/30 hover:shadow-lg hover:shadow-red-500/5 group text-center cursor-pointer" onClick={() => setActiveTab('history')}>
-                      <History className="mx-auto text-slate-300 mb-2 group-hover:text-[#ff0420] transition-colors" size={32} />
+                   <div className="bg-white rounded-[2rem] p-8 border border-slate-200 shadow-sm transition-all hover:border-[#627eeA]/30 hover:shadow-lg hover:shadow-indigo-500/5 group text-center cursor-pointer" onClick={() => setActiveTab('history')}>
+                      <History className="mx-auto text-slate-300 mb-2 group-hover:text-[#627eeA] transition-colors" size={32} />
                       <h4 className="font-extrabold text-slate-900">Transaction Registry</h4>
                       <p className="text-xs text-slate-400 mt-1">Audit all protocol mutations</p>
                    </div>
@@ -1281,14 +1556,14 @@ export default function App() {
                       <div className="space-y-3">
                         {[
                           { icon: Settings, label: 'Gas Preference', value: 'Aggressive' },
-                          { icon: ExternalLink, label: 'Default Explorer', value: 'Optimistic Etherscan' },
+                          { icon: ExternalLink, label: 'Default Explorer', value: 'Etherscan' },
                         ].map((item) => (
                           <div key={item.label} className="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer border border-transparent hover:border-slate-100">
                             <div className="flex items-center gap-3">
                               <item.icon size={18} className="text-slate-400" />
                               <span className="text-sm font-semibold text-slate-600">{item.label}</span>
                             </div>
-                            <span className="text-sm font-bold text-[#ff0420]">{item.value}</span>
+                            <span className="text-sm font-bold text-[#627eeA]">{item.value}</span>
                           </div>
                         ))}
                       </div>
@@ -1313,7 +1588,7 @@ export default function App() {
                 <div className="relative z-10">
                   <h2 className="text-4xl font-extrabold text-slate-900 mb-2">Asset Explorer</h2>
                   <p className="text-slate-500 max-w-xl text-lg">
-                    Discover, manage, and stake your ecosystem assets across the Optimism network.
+                    Discover, manage, and stake your ecosystem assets across the Ethereum Mainnet.
                   </p>
                 </div>
               </div>
@@ -1322,13 +1597,13 @@ export default function App() {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Main Net Worth Card */}
                 <div className="lg:col-span-2 bg-slate-900 text-white rounded-[2.5rem] p-8 border border-slate-800 shadow-xl overflow-hidden relative flex flex-col justify-between min-h-[240px]">
-                  <div className="absolute -right-20 -bottom-20 p-8 opacity-25 text-red-500">
+                  <div className="absolute -right-20 -bottom-20 p-8 opacity-20 text-[#627eeA]">
                     <Wallet size={320} />
                   </div>
                   
                   <div className="relative z-10">
-                    <p className="text-[10px] font-black uppercase text-red-500 tracking-widest mb-1">Portfolio Valuation</p>
-                    <h3 className="text-sm font-semibold text-slate-350">Total Net Worth across Optimism</h3>
+                    <p className="text-[10px] font-black uppercase text-[#627eeA] tracking-widest mb-1">Portfolio Valuation</p>
+                    <h3 className="text-sm font-semibold text-slate-350">Total Net Worth across Ethereum Mainnet</h3>
                     
                     <div className="mt-4">
                       <span className="text-4xl md:text-5xl font-black tracking-tight text-white">
@@ -1361,7 +1636,7 @@ export default function App() {
                   <div className="relative z-10 mt-6 lg:mt-8">
                     <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden flex">
                       <div 
-                        className="h-full bg-[#ff0420] transition-all duration-500" 
+                        className="h-full bg-[#627eeA] transition-all duration-500" 
                         style={{ width: `${totalNetWorth > 0 ? (walletValue / totalNetWorth) * 100 : 0}%` }}
                       />
                       <div 
@@ -1370,7 +1645,7 @@ export default function App() {
                       />
                     </div>
                     <div className="flex justify-between text-[9px] font-black uppercase text-slate-500 tracking-widest mt-2 px-1">
-                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#ff0420]" /> Liquid Wallet</span>
+                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#627eeA]" /> Liquid Wallet</span>
                       <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-green-500" /> Staked pool</span>
                     </div>
                   </div>
@@ -1381,24 +1656,24 @@ export default function App() {
                   <div>
                     <div className="flex items-center justify-between mb-6">
                       <h4 className="text-xs font-black uppercase tracking-widest text-slate-400">Supported Assets</h4>
-                      <span className="text-[10px] font-black uppercase bg-red-50 text-[#ff0420] px-2 py-1 rounded-lg border border-red-100">Optimism Native</span>
+                      <span className="text-[10px] font-black uppercase bg-indigo-50 text-[#627eeA] px-2 py-1 rounded-lg border border-indigo-100">Ethereum Mainnet</span>
                     </div>
                     
                     <div className="space-y-4">
                       {tokenNetWorthDetails.map((item) => {
                         const totalUnits = item.walletBalance + item.stakedBalance;
                         return (
-                          <div key={item.symbol} className="flex justify-between items-center group">
+                           <div key={item.symbol} className="flex justify-between items-center group">
                             <div className="flex items-center gap-3">
-                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white font-black text-xs ${
-                                item.symbol === 'OP' ? 'bg-[#ff0420]' :
-                                item.symbol === 'ETH' ? 'bg-blue-500' :
-                                item.symbol === 'USDC' ? 'bg-green-500' : 'bg-purple-500'
+                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white font-black text-[10px] ${
+                                item.symbol === 'ETH' ? 'bg-[#627eeA]' :
+                                item.symbol === 'USDC' ? 'bg-green-500' :
+                                item.symbol === 'UNI' ? 'bg-pink-500' : 'bg-blue-600'
                               }`}>
                                 {item.symbol}
                               </div>
                               <div>
-                                <p className="text-xs font-black text-slate-900 group-hover:text-[#ff0420] transition-colors">{totalUnits.toLocaleString(undefined, { minimumFractionDigits: 2 })} {item.symbol}</p>
+                                <p className="text-xs font-black text-slate-900 group-hover:text-[#627eeA] transition-colors">{totalUnits.toLocaleString(undefined, { minimumFractionDigits: 2 })} {item.symbol}</p>
                                 <p className="text-[9px] font-bold text-slate-400 mt-0.5">
                                   {item.walletBalance.toLocaleString(undefined, { maximumFractionDigits: 1 })} W • {item.stakedBalance.toLocaleString(undefined, { maximumFractionDigits: 1 })} S
                                 </p>
@@ -1419,7 +1694,7 @@ export default function App() {
               <div className="bg-white rounded-[2rem] p-8 border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between mb-8">
                   <h3 className="text-2xl font-black text-slate-900 flex items-center gap-3">
-                    <Coins className="text-[#ff0420]" />
+                    <Coins className="text-[#627eeA]" />
                     Selected Assets
                   </h3>
                   <button className="text-xs font-bold text-slate-400 hover:text-slate-600 uppercase tracking-widest">
@@ -1453,7 +1728,7 @@ export default function App() {
                           <div className="flex items-center gap-2">
                             <button
                               onClick={() => setStakingToken(token)}
-                              className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-wider hover:bg-[#ff0420] hover:text-white hover:border-[#ff0420] transition-all shadow-sm group-hover:shadow-md"
+                              className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-wider hover:bg-[#627eeA] hover:text-white hover:border-[#627eeA] transition-all shadow-sm group-hover:shadow-md"
                             >
                               Stake
                             </button>
@@ -1481,9 +1756,9 @@ export default function App() {
                             <p className="text-[8px] font-black text-slate-400 uppercase tracking-tighter">Monthly</p>
                             <p className="text-[11px] font-bold text-slate-900">+{monthlyReward.toFixed(2)}</p>
                           </div>
-                          <div className="bg-red-50 p-2 rounded-lg text-center border border-red-100/50">
-                            <p className="text-[8px] font-black text-[#ff0420] uppercase tracking-tighter">Yearly</p>
-                            <p className="text-[11px] font-black text-[#ff0420]">+{annualReward.toLocaleString(undefined, { maximumFractionDigits: 1 })}</p>
+                          <div className="bg-indigo-50 p-2 rounded-lg text-center border border-indigo-100/50">
+                            <p className="text-[8px] font-black text-[#627eeA] uppercase tracking-tighter">Yearly</p>
+                            <p className="text-[11px] font-black text-[#627eeA]">+{annualReward.toLocaleString(undefined, { maximumFractionDigits: 1 })}</p>
                           </div>
                         </div>
                       </motion.div>
@@ -1529,7 +1804,7 @@ export default function App() {
                               </div>
                             </td>
                             <td className="py-4 text-right">
-                              <span className="font-black text-[#ff0420] bg-red-50 px-2 py-0.5 rounded-md text-xs">{token.apr}%</span>
+                              <span className="font-black text-[#627eeA] bg-indigo-50 px-2 py-0.5 rounded-md text-xs">{token.apr}%</span>
                             </td>
                             <td className="py-4 text-right">
                               <div className="flex flex-col items-end">
@@ -1556,7 +1831,7 @@ export default function App() {
                     <p className="text-sm text-slate-500 font-medium">Estimated combined returns across all listed assets.</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-2xl font-black text-[#ff0420]">
+                    <p className="text-2xl font-black text-[#627eeA]">
                       ~1,452.40 USD
                     </p>
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Mark-to-Market Valuation</p>
@@ -1578,14 +1853,14 @@ export default function App() {
                     </div>
                     <div className="flex justify-between items-center py-3 border-b border-white/10">
                       <span className="text-sm font-medium text-slate-400">Total Rewards</span>
-                      <span className="text-lg font-black">24.52 OP</span>
+                      <span className="text-lg font-black">24.52 ETH</span>
                     </div>
                   </div>
                 </div>
-                <div className="bg-[#ff0420] rounded-[2rem] p-8 text-white">
+                <div className="bg-[#627eeA] rounded-[2rem] p-8 text-white">
                   <h4 className="text-xl font-black mb-4">Network Rewards</h4>
                   <p className="text-white/80 text-sm mb-8">Your active participation strengthens the ecosystem.</p>
-                  <button className="w-full py-4 bg-white text-[#ff0420] rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-black hover:text-white transition-all shadow-xl">
+                  <button className="w-full py-4 bg-white text-[#627eeA] rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-black hover:text-white transition-all shadow-xl">
                     Claim All Rewards
                   </button>
                 </div>
@@ -1603,7 +1878,7 @@ export default function App() {
             >
               <div className="bg-white rounded-[2rem] p-10 border border-slate-200 shadow-sm">
                 <div className="flex items-center gap-4 mb-8">
-                  <div className="w-14 h-14 bg-red-50 rounded-2xl flex items-center justify-center text-[#ff0420]">
+                  <div className="w-14 h-14 bg-indigo-50 rounded-2xl flex items-center justify-center text-[#627eeA]">
                     <Layers size={28} />
                   </div>
                   <div>
@@ -1620,7 +1895,7 @@ export default function App() {
                       onChange={(e) => setImportState(prev => ({ ...prev, name: e.target.value }))}
                       required
                       placeholder="e.g. My Custom Token"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 font-bold focus:outline-none focus:ring-4 focus:ring-red-100 transition-all"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 font-bold focus:outline-none focus:ring-4 focus:ring-indigo-100 transition-all"
                     />
                   </div>
 
@@ -1631,7 +1906,7 @@ export default function App() {
                       onChange={(e) => setImportState(prev => ({ ...prev, address: e.target.value }))}
                       required
                       placeholder="0x..."
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 font-mono font-bold focus:outline-none focus:ring-4 focus:ring-red-100 transition-all"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 font-mono font-bold focus:outline-none focus:ring-4 focus:ring-indigo-100 transition-all"
                     />
                   </div>
 
@@ -1643,13 +1918,13 @@ export default function App() {
                       required
                       rows={8}
                       placeholder='[{"inputs":[],"name":"myMethod",...}]'
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 font-mono text-sm focus:outline-none focus:ring-4 focus:ring-red-100 transition-all"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 font-mono text-sm focus:outline-none focus:ring-4 focus:ring-indigo-100 transition-all"
                     />
                   </div>
 
                   <button 
                     type="submit"
-                    className="w-full py-5 bg-[#ff0420] text-white rounded-[1.5rem] font-black text-lg hover:bg-black transition-all shadow-xl shadow-red-500/20 active:scale-[0.98]"
+                    className="w-full py-5 bg-[#627eeA] text-white rounded-[1.5rem] font-black text-lg hover:bg-black transition-all shadow-xl shadow-indigo-500/20 active:scale-[0.98]"
                   >
                     Import & Sync Interface
                   </button>
@@ -1669,23 +1944,23 @@ export default function App() {
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-3xl font-black text-slate-900">Transaction History</h2>
-                  <p className="text-slate-500">A detailed log of all interactions on the Optimism network.</p>
+                  <p className="text-slate-500">A detailed log of all interactions on the Ethereum Mainnet.</p>
                   <div className="flex items-center gap-2 mt-2">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-red-50 text-[#ff0420] border border-red-200">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#ff0420] animate-pulse" />
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-50 text-[#627eeA] border border-indigo-200">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#627eeA] animate-pulse" />
                       Tip: Click any transaction row to view full payload data and raw transaction hex
                     </span>
                   </div>
                 </div>
                 <div className="flex gap-4">
                   <div className="relative group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-[#ff0420] transition-colors" size={18} />
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-[#627eeA] transition-colors" size={18} />
                     <input 
                       type="text"
                       value={transactionSearchQuery}
                       onChange={(e) => setTransactionSearchQuery(e.target.value)}
                       placeholder="Search hash, sender, or recipient..."
-                      className="pl-12 pr-6 py-3 w-80 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-4 focus:ring-red-100 focus:border-[#ff0420] transition-all shadow-sm"
+                      className="pl-12 pr-6 py-3 w-80 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-4 focus:ring-indigo-100 focus:border-[#627eeA] transition-all shadow-sm"
                     />
                   </div>
                   <button className="flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-xl text-sm font-bold bg-white hover:bg-slate-50 transition-all">
@@ -1738,7 +2013,7 @@ export default function App() {
                           </td>
                           <td className="px-6 py-5">
                             <span className={`px-2 py-1 rounded text-[10px] font-black uppercase ${
-                              tx.method === 'setValue' ? 'bg-red-50 text-[#ff0420]' : 'bg-blue-50 text-blue-600'
+                              tx.method === 'setValue' ? 'bg-indigo-50 text-[#627eeA]' : 'bg-blue-50 text-blue-600'
                             }`}>
                               {tx.method}
                             </span>
@@ -1797,12 +2072,12 @@ export default function App() {
                 </div>
                 <div className="relative z-10">
                   <div className="flex items-center gap-4 mb-6">
-                    <div className="w-14 h-14 bg-white/10 rounded-2xl flex items-center justify-center text-[#ff0420] border border-white/10">
+                    <div className="w-14 h-14 bg-white/10 rounded-2xl flex items-center justify-center text-[#627eeA] border border-white/10">
                       <Cpu size={28} />
                     </div>
                     <div>
                       <h2 className="text-3xl font-black italic uppercase tracking-tighter">Chain Diagnostics</h2>
-                      <p className="text-slate-400 font-bold text-sm tracking-widest uppercase opacity-70">L2 Network Status & Runtime Environment</p>
+                      <p className="text-slate-400 font-bold text-sm tracking-widest uppercase opacity-70">Ethereum Mainnet Status & Runtime Environment</p>
                     </div>
                   </div>
                   
@@ -1811,23 +2086,23 @@ export default function App() {
                       <p className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] mb-4">Network Connectivity</p>
                       <div className="flex items-center gap-3">
                         <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse shadow-[0_0_12px_rgba(34,197,94,0.5)]" />
-                        <span className="text-xl font-black">Mainnet L2</span>
+                        <span className="text-xl font-black">Mainnet L1</span>
                       </div>
-                      <p className="text-[11px] text-slate-400 mt-2 font-mono">ChainID: 10</p>
+                      <p className="text-[11px] text-slate-400 mt-2 font-mono">ChainID: 1</p>
                     </div>
                     <div className="bg-white/5 p-6 rounded-3xl border border-white/10">
                       <p className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] mb-4">Current Gas Base</p>
                       <div className="flex items-center gap-3">
                         <Activity className="text-blue-400" size={20} />
-                        <span className="text-xl font-black">0.001 Gwei</span>
+                        <span className="text-xl font-black">18.5 Gwei</span>
                       </div>
-                      <p className="text-[11px] text-slate-400 mt-2 font-mono">L1 Data Fee Included</p>
+                      <p className="text-[11px] text-slate-400 mt-2 font-mono">Consolidated Base Fee</p>
                     </div>
                     <div className="bg-white/5 p-6 rounded-3xl border border-white/10">
                       <p className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] mb-4">Latest Block</p>
                       <div className="flex items-center gap-3">
                         <Layers className="text-purple-400" size={20} />
-                        <span className="text-xl font-black">120,452,192</span>
+                        <span className="text-xl font-black">19,452,192</span>
                       </div>
                       <p className="text-[11px] text-slate-400 mt-2 font-mono">Synced: 100.0%</p>
                     </div>
@@ -1848,12 +2123,12 @@ export default function App() {
                   <div className="flex-1 bg-slate-950 rounded-3xl p-6 font-mono text-[11px] text-green-400/90 overflow-y-auto max-h-[400px] border-4 border-slate-900 shadow-inner">
                     <div className="space-y-1.5 opacity-80">
                       <p className="text-slate-500">[{new Date().toISOString()}] System initialized...</p>
-                      <p>&gt; optimism_get_status --verbose</p>
-                      <p className="pl-4">Node Version: optimism-geth/v1.10.26-9f7a8b3d</p>
-                      <p className="pl-4">L1 Sync Status: 0x2af...3c1</p>
-                      <p>&gt; optimism_verify_contracts --all</p>
-                      <p className="pl-4 text-slate-400">Scanning 0xF034...AE6... [PENDING]</p>
-                      <p className="pl-4 text-green-500">Scanning 0x742d...44e... [VERIFIED]</p>
+                       <p>&gt; ethereum_get_status --verbose</p>
+                       <p className="pl-4">Node Version: lighthouse-geth/v1.10.26-9f7a8b3d</p>
+                       <p className="pl-4">Execution Sync Status: 0x2af...3c1</p>
+                       <p>&gt; ethereum_verify_contracts --all</p>
+                       <p className="pl-4 text-slate-400">Scanning 0xF034...AE6... [PENDING]</p>
+                       <p className="pl-4 text-green-500">Scanning 0x742d...44e... [VERIFIED]</p>
                       <p>&gt; checking_provider_state</p>
                       <p className="pl-4">Provider Type: {typeof (window as any).ethereum !== 'undefined' ? 'MetaMask/EIP-1193' : 'Simulation'}</p>
                       <p className="pl-4">Active Account: {walletAddress || 'None'}</p>
@@ -1907,7 +2182,7 @@ export default function App() {
                 <Terminal size={48} className="mx-auto text-slate-200 mb-4" />
                 <h4 className="text-xl font-bold text-slate-900">Module Under Construction</h4>
                 <p className="text-slate-400">This feature is scheduled for the next release.</p>
-                <button onClick={() => setActiveTab('overview')} className="mt-4 px-6 py-2 bg-[#ff0420] text-white rounded-xl font-bold text-sm hover:bg-black transition-colors">
+                <button onClick={() => setActiveTab('overview')} className="mt-4 px-6 py-2 bg-[#627eeA] text-white rounded-xl font-bold text-sm hover:bg-black transition-colors">
                   Back to Hub
                 </button>
               </div>
@@ -1921,10 +2196,10 @@ export default function App() {
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="flex items-center gap-2 opacity-50 grayscale">
             <Activity size={20} />
-            <span className="font-black text-sm uppercase tracking-tighter">Optimism Ops</span>
+            <span className="font-black text-sm uppercase tracking-tighter">Ethereum Ops</span>
           </div>
           <p className="text-slate-400 text-xs font-medium">
-            © 2026 Optimism Foundation. Powered by Anti-Gravity.
+            © 2026 Ethereum Foundation. Powered by Anti-Gravity.
           </p>
           <div className="flex gap-6">
             <a href="#" className="text-slate-400 hover:text-slate-900 transition-colors"><Activity size={18} /></a>
@@ -1963,7 +2238,7 @@ export default function App() {
                 </div>
                 <div>
                   <h3 className="text-2xl font-black text-slate-900">Stake {stakingToken.symbol}</h3>
-                  <p className="text-slate-400 font-medium tracking-tight">Earning rewards on Optimism</p>
+                  <p className="text-slate-400 font-medium tracking-tight">Earning rewards on Ethereum</p>
                 </div>
               </div>
 
@@ -1979,11 +2254,11 @@ export default function App() {
                       value={stakingAmount}
                       onChange={(e) => setStakingAmount(e.target.value)}
                       placeholder="0.00"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-5 text-xl font-bold focus:outline-none focus:ring-4 focus:ring-red-100 transition-all"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-5 text-xl font-bold focus:outline-none focus:ring-4 focus:ring-indigo-100 transition-all"
                     />
                     <button 
                       onClick={() => setStakingAmount(stakingToken.balance.replace(/,/g, ''))}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-[#ff0420] hover:text-black transition-colors uppercase"
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-[#627eeA] hover:text-black transition-colors uppercase"
                     >
                       Max
                     </button>
@@ -2026,9 +2301,9 @@ export default function App() {
                         }
                       </p>
                     </div>
-                    <div className="bg-[#ff0420]/5 border border-[#ff0420]/10 rounded-2xl p-4 shadow-sm text-center">
-                      <p className="text-[10px] font-black text-[#ff0420] uppercase mb-1">Yearly</p>
-                      <p className="text-sm font-black text-[#ff0420]">
+                    <div className="bg-[#627eeA]/5 border border-[#627eeA]/10 rounded-2xl p-4 shadow-sm text-center">
+                      <p className="text-[10px] font-black text-[#627eeA] uppercase mb-1">Yearly</p>
+                      <p className="text-sm font-black text-[#627eeA]">
                         {stakingAmount && !isNaN(parseFloat(stakingAmount)) 
                           ? (parseFloat(stakingAmount) * 0.085).toFixed(2)
                           : "0.00"
@@ -2052,7 +2327,7 @@ export default function App() {
                     };
                     const userAddr = walletAddress || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
                     const activeBalances = walletBalances[userAddr] || {
-                      'OP': '100.00', 'ETH': '2.50', 'USDC': '500.00', 'SNX': '50.00'
+                      'UNI': '100.00', 'ETH': '2.50', 'USDC': '500.00', 'LINK': '50.00'
                     };
                     const currentBalanceHex = activeBalances[stakingToken.symbol] || '0';
                     const curVal = parseFloat(currentBalanceHex.replace(/,/g, ''));
@@ -2060,7 +2335,7 @@ export default function App() {
                     const newVal = Math.max(0, curVal - stakeVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                     
                     const activeStaked = stakedBalances[userAddr] || {
-                      'OP': '0.00', 'ETH': '0.00', 'USDC': '0.00', 'SNX': '0.00'
+                      'UNI': '0.00', 'ETH': '0.00', 'USDC': '0.00', 'LINK': '0.00'
                     };
                     const currentStaked = parseFloat((activeStaked[stakingToken.symbol] || '0').replace(/,/g, ''));
                     const newStakedVal = (currentStaked + stakeVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -2089,7 +2364,7 @@ export default function App() {
                     setStakingAmount('');
                   }}
                   disabled={!stakingAmount || parseFloat(stakingAmount) <= 0}
-                  className="w-full py-5 bg-[#ff0420] text-white rounded-2xl font-black text-lg hover:bg-black transition-all shadow-xl shadow-red-500/20 active:scale-[0.98] disabled:opacity-50"
+                  className="w-full py-5 bg-[#627eeA] text-white rounded-2xl font-black text-lg hover:bg-black transition-all shadow-xl shadow-indigo-500/20 active:scale-[0.98] disabled:opacity-50"
                 >
                   Confirm Staking
                 </button>
@@ -2129,7 +2404,7 @@ export default function App() {
                 </div>
                 <div>
                   <h3 className="text-2xl font-black text-slate-900">Withdraw {withdrawingToken.symbol}</h3>
-                  <p className="text-slate-400 font-medium tracking-tight">Unstaking from Optimism Liquidity</p>
+                  <p className="text-slate-400 font-medium tracking-tight">Unstaking from Ethereum Liquidity</p>
                 </div>
               </div>
 
@@ -2149,7 +2424,7 @@ export default function App() {
                     />
                     <button 
                       onClick={() => setWithdrawAmount((currentStakedBalances[withdrawingToken.symbol] || '0.00').replace(/,/g, ''))}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-[#ff0420] hover:text-black transition-colors uppercase"
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-[#627eeA] hover:text-black transition-colors uppercase"
                     >
                       Max
                     </button>
@@ -2159,7 +2434,7 @@ export default function App() {
                 <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 space-y-3">
                   <div className="flex justify-between items-center text-sm">
                     <span className="font-semibold text-slate-500">Lock-up Period</span>
-                    <span className="font-black text-[#ff0420]">7 Days (L2 Challenge)</span>
+                    <span className="font-black text-[#627eeA]">None (Instant)</span>
                   </div>
                   <div className="flex justify-between items-center text-sm">
                     <span className="font-semibold text-slate-500">Withdrawal Fee</span>
@@ -2178,7 +2453,7 @@ export default function App() {
 
                 <div className="bg-blue-50 border border-blue-100 p-4 rounded-2xl">
                   <p className="text-[10px] text-blue-700 font-bold leading-relaxed italic">
-                    Note: Due to Optimism's fraud-proof window, assets will be available in your L1 wallet after the 7-day challenge period concludes.
+                    Note: Unstaked assets are processed instantly and returned directly to your connected Ethereum Mainnet address.
                   </p>
                 </div>
 
@@ -2196,7 +2471,7 @@ export default function App() {
                     };
                     const userAddr = walletAddress || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
                     const activeBalances = walletBalances[userAddr] || {
-                      'OP': '100.00', 'ETH': '2.50', 'USDC': '500.00', 'SNX': '50.00'
+                      'UNI': '100.00', 'ETH': '2.50', 'USDC': '500.00', 'LINK': '50.00'
                     };
                     const currentBalanceHex = activeBalances[withdrawingToken.symbol] || '0';
                     const curVal = parseFloat(currentBalanceHex.replace(/,/g, ''));
@@ -2204,7 +2479,7 @@ export default function App() {
                     const newVal = (curVal + withdrawVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                     
                     const activeStaked = stakedBalances[userAddr] || {
-                      'OP': '0.00', 'ETH': '0.00', 'USDC': '0.00', 'SNX': '0.00'
+                      'UNI': '0.00', 'ETH': '0.00', 'USDC': '0.00', 'LINK': '0.00'
                     };
                     const currentStaked = parseFloat((activeStaked[withdrawingToken.symbol] || '0').replace(/,/g, ''));
                     const newStakedVal = Math.max(0, currentStaked - withdrawVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -2273,7 +2548,7 @@ export default function App() {
                 </div>
                 <div>
                   <h3 className="text-2xl font-black text-slate-900">Transfer {transferringToken.symbol}</h3>
-                  <p className="text-slate-400 font-medium tracking-tight">Move assets across Optimism</p>
+                  <p className="text-slate-400 font-medium tracking-tight">Move assets across Ethereum</p>
                 </div>
               </div>
 
@@ -2332,7 +2607,7 @@ export default function App() {
                     };
                     const userAddr = walletAddress || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
                     const activeBalances = walletBalances[userAddr] || {
-                      'OP': '100.00', 'ETH': '2.50', 'USDC': '500.00', 'SNX': '50.00'
+                      'UNI': '100.00', 'ETH': '2.50', 'USDC': '500.00', 'LINK': '50.00'
                     };
                     const currentBalanceHex = activeBalances[transferringToken.symbol] || '0';
                     const curVal = parseFloat(currentBalanceHex.replace(/,/g, ''));
@@ -2391,12 +2666,12 @@ export default function App() {
               </button>
 
               <div className="flex items-center gap-4 mb-8">
-                <div className="w-16 h-16 bg-[#ff0420] rounded-2xl flex items-center justify-center text-white shadow-xl shadow-red-500/20">
+                <div className="w-16 h-16 bg-[#627eeA] rounded-2xl flex items-center justify-center text-white shadow-xl shadow-indigo-500/20">
                   <Wallet size={32} />
                 </div>
                 <div>
                   <h3 className="text-2xl font-black text-slate-900">Connect a Wallet</h3>
-                  <p className="text-slate-400 font-medium tracking-tight text-sm">Select your gateway to the Optimism Superchain</p>
+                  <p className="text-slate-400 font-medium tracking-tight text-sm">Select your gateway to the Ethereum Mainnet</p>
                 </div>
               </div>
 
@@ -2406,11 +2681,11 @@ export default function App() {
                   <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1 mb-3">Detected Web3 Provider</h4>
                   <button 
                     onClick={connectWalletDirect}
-                    className="w-full p-5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-3xl flex items-center justify-between text-left transition-all hover:border-[#ff0420]/30 group"
+                    className="w-full p-5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-3xl flex items-center justify-between text-left transition-all hover:border-[#627eeA]/30 group"
                   >
                     <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center border border-slate-200 group-hover:border-[#ff0420]/30 transition-all">
-                        <Coins className="text-[#ff0420]" size={24} />
+                      <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center border border-slate-200 group-hover:border-[#627eeA]/30 transition-all">
+                        <Coins className="text-[#627eeA]" size={24} />
                       </div>
                       <div>
                         <p className="font-extrabold text-slate-900">Injected Browser Wallet</p>
@@ -2454,7 +2729,7 @@ export default function App() {
                     >
                       <div>
                         <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center text-blue-600 text-sm font-bold mb-2">⚙️</div>
-                        <span className="font-bold text-slate-900 block text-sm">Optimism Dev</span>
+                        <span className="font-bold text-slate-900 block text-sm">Ethereum Dev</span>
                       </div>
                       <span className="text-xs font-mono text-slate-500">0xF034...66</span>
                     </button>
@@ -2600,7 +2875,7 @@ export default function App() {
                         {tx.status}
                       </span>
                       <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-slate-100 text-slate-600">
-                        Optimism L2
+                        Ethereum L1
                       </span>
                     </div>
                     <h3 className="text-xl md:text-2xl font-black text-slate-900 truncate">
@@ -2721,13 +2996,13 @@ export default function App() {
                         </div>
 
                         <div className="flex justify-between items-center text-xs">
-                          <span className="text-slate-400 font-bold uppercase tracking-wider font-sans">Optimism Rollup Block</span>
+                          <span className="text-slate-400 font-bold uppercase tracking-wider font-sans">Ethereum Mainnet Block</span>
                           <span className="font-mono text-slate-500">#{Math.floor(Date.now() / 2000 - 1500000)}</span>
                         </div>
 
                         <div className="flex justify-between items-center text-xs">
-                          <span className="text-slate-400 font-bold uppercase tracking-wider font-sans">L1 Security Gas Saving</span>
-                          <span className="text-green-600 font-extrabold transition-colors">OP L1 Batch compressed (~94.5% cheaper)</span>
+                          <span className="text-slate-400 font-bold uppercase tracking-wider font-sans">Tx Burn Mechanism</span>
+                          <span className="text-green-600 font-extrabold transition-colors">EIP-1559 Standard Burn active</span>
                         </div>
 
                         <div className="flex justify-between items-center text-xs">

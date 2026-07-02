@@ -14,10 +14,53 @@ async function startServer() {
 
   app.use(express.json());
 
+  // Helper to resolve API endpoint and explorer keys
+  const getNetworkDetails = (networkId?: string) => {
+    switch (networkId) {
+      case 'tenderly':
+        return {
+          apiUrl: 'https://api.etherscan.io/api',
+          apiKey: process.env.ETHERSCAN_API_KEY,
+          name: 'Tenderly Virtual Explorer'
+        };
+      case 'optimism':
+        return {
+          apiUrl: 'https://api-optimistic.etherscan.io/api',
+          apiKey: process.env.OPTIMISTIC_ETHERSCAN_API_KEY || process.env.ETHERSCAN_API_KEY,
+          name: 'Optimistic Etherscan'
+        };
+      case 'arbitrum':
+        return {
+          apiUrl: 'https://api.arbiscan.io/api',
+          apiKey: process.env.ARBISCAN_API_KEY || process.env.ETHERSCAN_API_KEY,
+          name: 'Arbiscan'
+        };
+      case 'base':
+        return {
+          apiUrl: 'https://api.basescan.org/api',
+          apiKey: process.env.BASESCAN_API_KEY || process.env.ETHERSCAN_API_KEY,
+          name: 'Basescan'
+        };
+      case 'polygon':
+        return {
+          apiUrl: 'https://api.polygonscan.com/api',
+          apiKey: process.env.POLYGON_API_KEY || process.env.ETHERSCAN_API_KEY,
+          name: 'Polygonscan'
+        };
+      case 'ethereum':
+      default:
+        return {
+          apiUrl: 'https://api.etherscan.io/api',
+          apiKey: process.env.ETHERSCAN_API_KEY,
+          name: 'Etherscan'
+        };
+    }
+  };
+
   // Verification simulation / API integration
   app.post('/api/verify', async (req, res) => {
-    const { address, name } = req.body;
-    const apiKey = process.env.OPTIMISTIC_ETHERSCAN_API_KEY || process.env.ETHERSCAN_API_KEY;
+    const { address, name, network } = req.body;
+    const { apiUrl, apiKey, name: explorerName } = getNetworkDetails(network);
 
     if (!address) {
       return res.status(400).json({ error: 'Address is required' });
@@ -28,15 +71,14 @@ async function startServer() {
       const mockGuid = Math.random().toString(36).substring(2, 15);
       return res.json({ 
         status: 'success', 
-        message: 'Simulation: API Key missing, falling back to mock verification', 
+        message: `Simulation: API Key missing, falling back to mock verification on ${explorerName}`, 
         guid: mockGuid 
       });
     }
 
     try {
       // In a real scenario, this might involve submitting source code.
-      // For this "fetch actual status" request, we'll check if it's already verified.
-      const response = await axios.get('https://api-optimistic.etherscan.io/api', {
+      const response = await axios.get(apiUrl, {
         params: {
           module: 'contract',
           action: 'getsourcecode',
@@ -48,28 +90,28 @@ async function startServer() {
       if (response.data.status === '1' && response.data.result[0].ABI !== 'Contract source code not verified') {
         return res.json({ 
           status: 'success', 
-          message: 'Already verified on Optimistic Etherscan', 
+          message: `Already verified on ${explorerName}`, 
           verified: true 
         });
       }
 
-      // If not verified, we can "simulate" a submission or just return false
       res.json({ 
         status: 'success', 
-        message: 'Contract is not verified on Optimistic Etherscan', 
+        message: `Contract is not verified on ${explorerName}`, 
         verified: false,
         guid: 'not-needed-already-checked'
       });
 
     } catch (error: any) {
-      console.error('Etherscan API Error:', error.message);
-      res.status(500).json({ error: 'Failed to communicate with Etherscan API' });
+      console.error('Explorer API Error:', error.message);
+      res.status(500).json({ error: `Failed to communicate with ${explorerName} API` });
     }
   });
 
   app.get('/api/verify-status/:address', async (req, res) => {
     const { address } = req.params;
-    const apiKey = process.env.OPTIMISTIC_ETHERSCAN_API_KEY || process.env.ETHERSCAN_API_KEY;
+    const { network } = req.query;
+    const { apiUrl, apiKey } = getNetworkDetails(network as string | undefined);
 
     if (!apiKey) {
       const result = Math.random() > 0.3 ? 'Pass' : 'Pending';
@@ -77,7 +119,7 @@ async function startServer() {
     }
 
     try {
-      const response = await axios.get('https://api-optimistic.etherscan.io/api', {
+      const response = await axios.get(apiUrl, {
         params: {
           module: 'contract',
           action: 'getsourcecode',

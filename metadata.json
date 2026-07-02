@@ -1,6 +1,6 @@
 {
-  "name": "Optimism Dashboard",
-  "description": "A comprehensive interaction layer for the Optimism ecosystem. Features include protocol metrics, contract verification simulations, real-time transaction history, and an asset explorer with staking capabilities.",
+  "name": "Ethereum Dashboard",
+  "description": "A comprehensive multi-network interaction layer for Ethereum and L2 ecosystems (Ethereum Mainnet, Optimism, Arbitrum, Base, and Polygon). Features include protocol metrics, contract verification simulations, real-time transaction history, and an asset explorer with staking capabilities.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
